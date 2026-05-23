@@ -1,4 +1,20 @@
 # topic03_team01
 
 # Data loading
+```{r}
+# Ventsislava
+setwd("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/Data_Analysis_LUSC")
+meth <- read.csv("LUSC_methylation_data.csv",
+                   row.names = 1,
+                   header = TRUE,
+                   check.names = TRUE)
+ano <- read.csv("CpG_annotation.csv",
+                header = TRUE,
+                check.names = TRUE)
+sample_sheet <- read.csv("LUSC_sample_sheet.csv",
+                         header = TRUE,
+                         stringsAsFactors = FALSE,
+                         check.names = TRUE)
+
+```
 
