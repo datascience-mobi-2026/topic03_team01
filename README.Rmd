@@ -36,7 +36,7 @@ ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
 
 ---
 
-# Probe Filtering & Outlier Detection
+# Probe Filtering
 **Author: Ali Samet Binici**  
 **Date: 24.05.2026**
 
