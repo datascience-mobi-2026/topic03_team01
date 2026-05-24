@@ -18,3 +18,117 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 
 ```
 
+---
+
+## Data Loading
+
+```{r}
+# Author: Ali Samet Binici
+
+meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
+                            row.names = 1)
+sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
+                            row.names = 1)
+ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
+                            row.names = 1)
+
+```
+
+---
+
+# Probe Filtering & Outlier Detection
+**Author: Ali Samet Binici**  
+**Date: 24.05.2026**
+
+
+## Pre-Filtering Summary
+
+Before applying any filters, I want to document the baseline probe count and 
+flag how many probes will be removed at each step.
+
+```{r}
+# Author: Ali Samet Binici
+
+cat("=== PRE-FILTERING SUMMARY ===\n")
+cat("Total probes              :", nrow(meth), "\n")
+cat("Cross-reactive probes     :",
+    sum(ano$Cross.reactive > 0), "\n")
+cat("SNP-overlapping probes    :",
+    sum(replace(ano$SNPs.3,    is.na(ano$SNPs.3),    0) > 0 |
+        replace(ano$SNPs.5,    is.na(ano$SNPs.5),    0) > 0 |
+        replace(ano$SNPs.Full, is.na(ano$SNPs.Full), 0) > 0), "\n")
+cat("Sex chromosome probes     :",
+    sum(ano$Chromosome %in% c("chrX", "chrY")), "\n")
+```
+
+---
+
+## Probe Filtering
+
+Three filters are applied following standard practices in the 
+DNA methylation literature:
+
+1. **Cross-reactive probes** — probes that map to multiple genomic locations 
+   produce unreliable methylation signals 
+2. **SNP-overlapping probes** — probes whose CpG site overlaps a known 
+   SNP can reflect genetic variation rather than true methylation differences.
+3. **Sex chromosome probes** — probes on chrX and chrY are excluded to prevent 
+   sex-driven confounding in downstream analyses.
+
+### Filter 1: Cross-Reactive Probes
+
+```{r}
+# Author: Ali Samet Binici
+
+keep_step1 <- rownames(ano)[ano$Cross.reactive == 0]
+
+cat("Probes before filter :", nrow(meth), "\n")
+cat("Probes removed       :", nrow(meth) - length(keep_step1), "\n")
+cat("Probes remaining     :", length(keep_step1), "\n")
+```
+
+### Filter 2: SNP-Overlapping Probes
+
+```{r}
+# Author: Ali Samet Binici
+
+keep_step2 <- keep_step1[
+  ano[keep_step1, "SNPs.3"]    == 0 &
+  ano[keep_step1, "SNPs.5"]    == 0 &
+  ano[keep_step1, "SNPs.Full"] == 0
+]
+
+cat("Probes before filter :", length(keep_step1), "\n")
+cat("Probes removed       :", length(keep_step1) - length(keep_step2), "\n")
+cat("Probes remaining     :", length(keep_step2), "\n")
+```
+
+### Filter 3: Sex Chromosome Probes
+
+```{r}
+# Author: Ali Samet Binici
+
+keep_step3 <- keep_step2[
+  !ano[keep_step2, "Chromosome"] %in% c("chrX", "chrY")
+]
+
+cat("Probes before filter :", length(keep_step2), "\n")
+cat("Probes removed       :", length(keep_step2) - length(keep_step3), "\n")
+cat("Probes remaining     :", length(keep_step3), "\n")
+```
+
+### Applying All Filters to Beta Matrix
+
+```{r}
+# Author: Ali Samet Binici
+
+beta_filtered <- meth[keep_step3, ]
+
+cat("=== POST-FILTERING SUMMARY ===\n")
+cat("Original probe count :", nrow(meth), "\n")
+cat("Retained probe count :", nrow(beta_filtered), "\n")
+cat("Total probes removed :", nrow(meth) - nrow(beta_filtered), "\n")
+cat("Retention rate       :",
+    round(nrow(beta_filtered) / nrow(meth) * 100, 1), "%\n")
+```
+
