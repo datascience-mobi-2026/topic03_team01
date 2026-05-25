@@ -9,6 +9,7 @@ meth <- read.csv("LUSC_methylation_data.csv",
                    header = TRUE,
                    check.names = TRUE)
 ano <- read.csv("CpG_annotation.csv",
+                row.names = 1,
                 header = TRUE,
                 check.names = TRUE)
 sample_sheet <- read.csv("LUSC_sample_sheet.csv",
@@ -25,12 +26,12 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```{r}
 # Author: Ali Samet Binici
 
-meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
-                            row.names = 1)
-sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
-                            row.names = 1)
-ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
-                            row.names = 1)
+#meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
+#                            row.names = 1)
+#sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
+#                            row.names = 1)
+#ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
+#                            row.names = 1)
 
 ```
 
@@ -122,7 +123,10 @@ cat("Probes remaining     :", length(keep_step3), "\n")
 ```{r}
 # Author: Ali Samet Binici
 
-beta_filtered <- meth[keep_step3, ]
+keep_step3 <- intersect(keep_step3, rownames(meth))
+beta_filtered <- meth[keep_step3, , drop = FALSE]    
+
+# Ventsislava: I changed the lines above because the matrix was enormous and it was taking over 6 minutes to run this chunk, now it needs seconds
 
 cat("=== POST-FILTERING SUMMARY ===\n")
 cat("Original probe count :", nrow(meth), "\n")
@@ -131,4 +135,78 @@ cat("Total probes removed :", nrow(meth) - nrow(beta_filtered), "\n")
 cat("Retention rate       :",
     round(nrow(beta_filtered) / nrow(meth) * 100, 1), "%\n")
 ```
+
+# Normalization
+**Autor: Ventsislava Valkova Kaneva**
+**Date: 24.05.2026**
+
+## Distribution Assessment Before Normalization
+
+Before normalization, beta-value distributions are visualized across all samples to assess overall comparability and detect potential technical variation.
+
+```{r}
+# Author: Ventsislava Valkova Kaneva
+boxplot(beta_filtered,
+        outline = FALSE,
+        las = 2,
+        main = "Beta-value distributions")
+```
+Since the dataset consists of already processed (TCGA-like) beta-values, further distributional normalization (e.g., quantile normalization) is not applied at this stage.
+Such transformations could artificially remove biologically meaningful variation, particularly in cancer methylation data where global methylation shifts are expected.
+
+# Missing Value Check
+**Author: Ventsislava Valkova Kaneva**
+**Date: 25.05.2026**
+
+```{r}
+# Author: Ventsislava Valkova Kaneva
+sum(is.na(beta_filtered))
+```
+Only 3144 missing values across ~ 373,000 CpG x samples matrix. This is a very low missingness rate, so simple imputation should suffice. 
+
+## Simple Imputation
+
+```{r}
+# Auhtor: Ventsislava Valkova Kaneva 
+
+plot(density(as.vector(as.matrix(beta_filtered)), na.rm = TRUE),
+     main = "Global beta-value distribution",
+     col = "pink",
+     lwd = 2)
+
+beta_imputed <- beta_filtered
+
+beta_imputed <- t(apply(beta_imputed, 1, function(x) {
+  x[is.na(x)] <- median(x, na.rm = TRUE)
+  return(x)
+}))
+
+# Checking if distribution changed after imputation
+
+boxplot(beta_filtered[,1:10],
+        main = "Before imputation",
+        col = "lightblue",
+        outline = FALSE,
+        las = 2)
+
+boxplot(beta_imputed[,1:10],
+        main = "After imputation",
+        col = "lightpink",
+        outline = FALSE,
+        las = 2)
+
+```
+Median imputation is used because methylation beta-values are bounded between 0 and 1 and show a bimodial distribution. The median is more robust than the mean, especially in the presence of biological variability and outliers common in cancer methylation data.
+
+Mean imputation is avoided because it can be influenced by extreme values and may distort CpG-specific methylation patterns.
+
+Normal-model or distribution-based imputation are also not used because beta-values are not normally distributed and do not meet the assumptions required for those methods.
+
+
+
+
+
+
+
+
 
