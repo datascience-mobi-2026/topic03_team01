@@ -26,12 +26,12 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```{r}
 # Author: Ali Samet Binici
 
-#meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
-#                            row.names = 1)
-#sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
-#                            row.names = 1)
-#ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
-#                            row.names = 1)
+meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
+                           row.names = 1)
+sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
+                            row.names = 1)
+ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
+                            row.names = 1)
 
 ```
 
@@ -203,6 +203,146 @@ Mean imputation is avoided because it can be influenced by extreme values and ma
 Normal-model or distribution-based imputation are also not used because beta-values are not normally distributed and do not meet the assumptions required for those methods.
 
 
+
+# Outlier Detection
+**Author: Ali Samet Binici**  
+**Date: 25.05.2026**
+
+Outlier detection is performed on the imputed beta-value matrix using two
+complementary approaches: Principal Component Analysis (PCA) and 
+sample-to-sample correlation. 
+
+---
+
+## PCA-Based Outlier Detection
+
+PCA reduces the high-dimensional methylation data to its principal components.
+Samples that fall more than 3 standard deviations from the mean on PC1 or PC2
+are flagged as outliers.
+
+```{r}
+# Author: Ali Samet Binici
+
+# Run PCA
+pca_result <- prcomp(t(beta_imputed), center = TRUE, scale. = FALSE)
+
+# PC1 and PC2 scores
+pca_scores        <- as.data.frame(pca_result$x[, 1:2])
+pca_scores$Sample <- rownames(pca_scores)
+
+# Flag outliers
+pc1_mean <- mean(pca_scores$PC1)
+pc1_sd   <- sd(pca_scores$PC1)
+pc2_mean <- mean(pca_scores$PC2)
+pc2_sd   <- sd(pca_scores$PC2)
+
+pca_scores$Outlier <- abs(pca_scores$PC1 - pc1_mean) > 3 * pc1_sd |
+                      abs(pca_scores$PC2 - pc2_mean) > 3 * pc2_sd
+
+# Variance explained
+var_explained <- summary(pca_result)$importance[2, 1:2] * 100
+
+# Plot
+plot(pca_scores$PC1, pca_scores$PC2,
+     col  = ifelse(pca_scores$Outlier, "red", "steelblue"),
+     pch  = 19,
+     xlab = paste0("PC1 (", round(var_explained[1], 1), "% variance)"),
+     ylab = paste0("PC2 (", round(var_explained[2], 1), "% variance)"),
+     main = "PCA - Sample Outlier Detection")
+
+# Outlier samples on plot
+if (any(pca_scores$Outlier)) {
+  text(pca_scores$PC1[pca_scores$Outlier],
+       pca_scores$PC2[pca_scores$Outlier],
+       labels = pca_scores$Sample[pca_scores$Outlier],
+       pos = 3, cex = 0.7, col = "red")
+}
+
+legend("topright",
+       legend = c("Normal", "Outlier (> 3 SD)"),
+       col    = c("steelblue", "red"),
+       pch    = 19)
+
+# Report flagged samples
+cat("=== PCA OUTLIER RESULTS ===\n")
+if (any(pca_scores$Outlier)) {
+  cat("Outliers flagged:", sum(pca_scores$Outlier), "\n")
+  print(pca_scores$Sample[pca_scores$Outlier])
+} else {
+  cat("No outliers detected\n")
+}
+```
+
+---
+
+## Sample Correlation-Based Outlier Detection
+
+Each sample's methylation profile is correlated against all other samples.
+Samples with a mean pairwise correlation below 3 standard deviations from
+the overall mean are flagged as outliers.
+
+```{r}
+# Author: Ali Samet Binici
+
+# Sample-to-sample correlation matrix
+cor_matrix <- cor(beta_imputed, method = "pearson")
+
+# Mean correlation per sample
+diag(cor_matrix) <- NA
+mean_cor         <- rowMeans(cor_matrix, na.rm = TRUE)
+
+# Flag outliers
+cor_mean     <- mean(mean_cor)
+cor_sd       <- sd(mean_cor)
+outliers_cor <- mean_cor < (cor_mean - 3 * cor_sd)
+
+# Plot
+barplot(sort(mean_cor),
+        las       = 2,
+        col       = ifelse(sort(mean_cor) < (cor_mean - 3 * cor_sd), 
+                           "red", "steelblue"),
+        main      = "Mean Sample Correlation",
+        ylab      = "Mean Pearson Correlation",
+        cex.names = 0.6)
+abline(h = cor_mean - 3 * cor_sd, col = "red", lty = 2)
+
+# Report flagged samples
+cat("=== CORRELATION OUTLIER RESULTS ===\n")
+if (any(outliers_cor)) {
+  cat("Outliers flagged:", sum(outliers_cor), "\n")
+  print(names(outliers_cor)[outliers_cor])
+} else {
+  cat("No outliers detected\n")
+}
+```
+
+---
+
+## Outlier Detection Summary
+
+```{r}
+# Author: Ali Samet Binici
+
+pca_outliers <- pca_scores$Sample[pca_scores$Outlier]
+cor_outliers <- names(outliers_cor)[outliers_cor]
+
+consensus <- intersect(pca_outliers, cor_outliers)
+
+cat("=== OUTLIER DETECTION SUMMARY ===\n")
+cat("Flagged by PCA only         :", 
+    length(setdiff(pca_outliers, cor_outliers)), "\n")
+cat("Flagged by correlation only :", 
+    length(setdiff(cor_outliers, pca_outliers)), "\n")
+cat("Flagged by both methods     :", 
+    length(consensus), "\n")
+
+if (length(consensus) > 0) {
+  cat("Consensus outliers:\n")
+  print(consensus)
+} else {
+  cat("No consensus outliers detected across both methods\n")
+}
+```
 
 
 
