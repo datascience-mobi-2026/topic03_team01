@@ -26,11 +26,11 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```{r}
 # Author: Ali Samet Binici
 
-meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
-                           row.names = 1)
-sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
-                            row.names = 1)
-ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
+#meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
+            #               row.names = 1)
+#sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
+             #               row.names = 1)
+#ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
                             row.names = 1)
 
 ```
@@ -152,7 +152,7 @@ boxplot(beta_filtered,
         main = "Beta-value distributions")
 ```
 Since the dataset consists of already processed (TCGA-like) beta-values, further distributional normalization (e.g., quantile normalization) is not applied at this stage.
-Such transformations could artificially remove biologically meaningful variation, particularly in cancer methylation data where global methylation shifts are expected.
+Such transformations could artificially remove biologically meaningful variation, particularly in cancer methylation data where global methylation shifts are expected. Simple scaling will be done after imputation.
 
 # Missing Value Check
 **Author: Ventsislava Valkova Kaneva**
@@ -202,13 +202,25 @@ Mean imputation is avoided because it can be influenced by extreme values and ma
 
 Normal-model or distribution-based imputation are also not used because beta-values are not normally distributed and do not meet the assumptions required for those methods.
 
+## Simple Scaling
 
+```{r}
+beta_scaled <- apply(beta_imputed, 2, function(x) {
+  (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+})
+
+boxplot(beta_scaled,
+        outline = FALSE,
+        las = 2,
+        main = "Beta-value distributions after scaling")
+```
+Simple scaling is used in order to make samples comparable
 
 # Outlier Detection
-**Author: Ali Samet Binici**  
+**Authors: Ali Samet Binici & Ventsislava Valkova Kaneva**  
 **Date: 25.05.2026**
 
-Outlier detection is performed on the imputed beta-value matrix using two
+Outlier detection is performed on the imputed and on scaled beta-value matrix using two
 complementary approaches: Principal Component Analysis (PCA) and 
 sample-to-sample correlation. 
 
@@ -271,6 +283,50 @@ if (any(pca_scores$Outlier)) {
 } else {
   cat("No outliers detected\n")
 }
+
+# Author: Ventsislava Valkova Kaneva
+
+pca_result <- prcomp(t(beta_scaled), center = TRUE, scale. = FALSE)
+
+pca_scores        <- as.data.frame(pca_result$x[, 1:2])
+pca_scores$Sample <- rownames(pca_scores)
+
+pc1_mean <- mean(pca_scores$PC1)
+pc1_sd   <- sd(pca_scores$PC1)
+pc2_mean <- mean(pca_scores$PC2)
+pc2_sd   <- sd(pca_scores$PC2)
+
+pca_scores$Outlier <- abs(pca_scores$PC1 - pc1_mean) > 3 * pc1_sd |
+                      abs(pca_scores$PC2 - pc2_mean) > 3 * pc2_sd
+
+var_explained <- summary(pca_result)$importance[2, 1:2] * 100
+
+plot(pca_scores$PC1, pca_scores$PC2,
+     col  = ifelse(pca_scores$Outlier, "red", "lightpink"),
+     pch  = 19,
+     xlab = paste0("PC1 (", round(var_explained[1], 1), "% variance)"),
+     ylab = paste0("PC2 (", round(var_explained[2], 1), "% variance)"),
+     main = "PCA - Sample Outlier Detection with Scaling")
+
+if (any(pca_scores$Outlier)) {
+  text(pca_scores$PC1[pca_scores$Outlier],
+       pca_scores$PC2[pca_scores$Outlier],
+       labels = pca_scores$Sample[pca_scores$Outlier],
+       pos = 3, cex = 0.7, col = "red")
+}
+
+legend("topright",
+       legend = c("Normal", "Outlier (> 3 SD)"),
+       col    = c("lightpink", "red"),
+       pch    = 19)
+
+cat("=== PCA OUTLIER RESULTS ===\n")
+if (any(pca_scores$Outlier)) {
+  cat("Outliers flagged:", sum(pca_scores$Outlier), "\n")
+  print(pca_scores$Sample[pca_scores$Outlier])
+} else {
+  cat("No outliers detected\n")
+}
 ```
 
 ---
@@ -314,6 +370,34 @@ if (any(outliers_cor)) {
 } else {
   cat("No outliers detected\n")
 }
+
+# Author: Ventsislava Valkova Kaneva
+
+cor_matrix <- cor(beta_scaled, method = "pearson")
+
+diag(cor_matrix) <- NA
+mean_cor         <- rowMeans(cor_matrix, na.rm = TRUE)
+
+cor_mean     <- mean(mean_cor)
+cor_sd       <- sd(mean_cor)
+outliers_cor <- mean_cor < (cor_mean - 3 * cor_sd)
+
+barplot(sort(mean_cor),
+        las       = 2,
+        col       = ifelse(sort(mean_cor) < (cor_mean - 3 * cor_sd), 
+                           "red", "lightpink"),
+        main      = "Mean Sample Correlation after Scaling",
+        ylab      = "Mean Pearson Correlation",
+        cex.names = 0.6)
+abline(h = cor_mean - 3 * cor_sd, col = "red", lty = 2)
+
+cat("=== CORRELATION OUTLIER RESULTS ===\n")
+if (any(outliers_cor)) {
+  cat("Outliers flagged:", sum(outliers_cor), "\n")
+  print(names(outliers_cor)[outliers_cor])
+} else {
+  cat("No outliers detected\n")
+}
 ```
 
 ---
@@ -343,6 +427,14 @@ if (length(consensus) > 0) {
   cat("No consensus outliers detected across both methods\n")
 }
 ```
+Only one sample is being flagged by both methods: TCGA.34.5929.01A.11D.1818.05.
+
+
+
+
+
+
+
 
 
 
