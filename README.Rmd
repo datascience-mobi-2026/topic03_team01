@@ -445,10 +445,90 @@ if (length(consensus) > 0) {
 Only one sample is being flagged by both methods: TCGA.34.5929.01A.11D.1818.05.
 
 
+# Distribution Analysis
+# Author: Narine Rani Salem 
+# Date: 25.05.2026
 
+Beta-value distributions were visualized using histograms. Beta-values range from 0 to 1, where values close to 0 indicate low methylation and values close to 1 indicate high methylation.
 
+```{r}
+# Author: Narine Rani Salem
 
+set.seed(123)
 
+beta_matrix <- as.matrix(beta_filtered)
+storage.mode(beta_matrix) <- "numeric"
+
+beta_values_sample <- sample(as.vector(beta_matrix),
+                             size = min(100000, length(beta_matrix)))
+
+beta_values_sample <- beta_values_sample[!is.na(beta_values_sample)]
+
+hist(beta_values_sample,
+     breaks = 100,
+     main = "Distribution of DNA methylation beta-values",
+     xlab = "Beta-value",
+     ylab = "Frequency")
+```
+
+The histogram shows the distribution of methylation beta-values after probe filtering. The distribution is expected to be bimodal, with many CpG sites showing either low or high methylation values.
+
+## Distribution Analysis by Sample Type
+
+To compare methylation beta-value distributions between tumour and normal samples, the sample group information was extracted from the TCGA sample barcodes. The filtered beta-value matrix was then separated into tumour and normal samples, and histograms were generated for both groups.
+
+```{r tumour-normal-beta-value-histograms}
+# Author: Narine Rani Salem
+
+# Extract sample group information from TCGA sample barcodes
+sample_code <- substr(colnames(beta_filtered), 14, 15)
+
+sample_group <- ifelse(sample_code == "01", "Tumour",
+                       ifelse(sample_code == "11", "Normal", "Other"))
+
+# Check number of samples per group
+table(sample_group)
+
+# Separate tumour and normal samples
+beta_tumour <- beta_filtered[, sample_group == "Tumour", drop = FALSE]
+beta_normal <- beta_filtered[, sample_group == "Normal", drop = FALSE]
+
+# Convert to numeric matrices
+beta_tumour_matrix <- as.matrix(beta_tumour)
+storage.mode(beta_tumour_matrix) <- "numeric"
+
+beta_normal_matrix <- as.matrix(beta_normal)
+storage.mode(beta_normal_matrix) <- "numeric"
+
+# Randomly sample beta-values to reduce runtime
+set.seed(123)
+
+tumour_sample <- sample(as.vector(beta_tumour_matrix),
+                        size = min(100000, length(beta_tumour_matrix)))
+tumour_sample <- tumour_sample[!is.na(tumour_sample)]
+
+normal_sample <- sample(as.vector(beta_normal_matrix),
+                        size = min(100000, length(beta_normal_matrix)))
+normal_sample <- normal_sample[!is.na(normal_sample)]
+
+# Plot histograms
+par(mfrow = c(1, 2))
+
+hist(tumour_sample,
+     breaks = 100,
+     main = "Tumour samples",
+     xlab = "Beta-value",
+     ylab = "Frequency")
+
+hist(normal_sample,
+     breaks = 100,
+     main = "Normal samples",
+     xlab = "Beta-value",
+     ylab = "Frequency")
+
+par(mfrow = c(1, 1))
+```
+The histograms provide a first visual comparison of methylation beta-value distributions between tumour and normal samples.
 
 
 
