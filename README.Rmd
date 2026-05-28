@@ -161,8 +161,14 @@ Such transformations could artificially remove biologically meaningful variation
 ```{r}
 # Author: Ventsislava Valkova Kaneva
 sum(is.na(beta_filtered))
+
+row_na <- rowSums(is.na(beta_filtered))
+summary(row_na)
+sum(row_na == ncol(beta_filtered))              # Checking for fully missing CpGs
 ```
-Only 3144 missing values across ~ 373,000 CpG x samples matrix. This is a very low missingness rate, so simple imputation should suffice. 
+Only 3144 missing values across ~ 373,000 CpG x samples matrix. Row-wise analysis indicates that most CpGs contain no missing values, with a maximum of 13 missing observations per CpG.
+Importantly, no CpG is completely missing across all samples, indicating no probe-level failure.
+This is a very low missingness rate, therefore, simple median imputation is appropriate and does not distort data structure.
 
 ## Simple Imputation
 
