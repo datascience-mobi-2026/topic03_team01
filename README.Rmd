@@ -36,7 +36,16 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```
 
 ---
+# Data loading
+```{r}
+# Author: Narine Rani Salem
 
+meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+
+```
+---
 # Probe Filtering
 **Author: Ali Samet Binici**  
 **Date: 24.05.2026**
