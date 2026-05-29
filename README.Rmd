@@ -45,6 +45,18 @@ sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", 
 ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
+
+# Data loading
+```{r}
+# Author: Sarah Catherina Völmecke Segovia
+
+meth <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/CpG_annotation.csv", row.names = 1)
+
+```
+
+
 ---
 # Probe Filtering
 **Author: Ali Samet Binici**  
@@ -530,10 +542,113 @@ par(mfrow = c(1, 1))
 ```
 The histograms provide a first visual comparison of methylation beta-value distributions between tumour and normal samples.
 
+## Tumor vs. Normal Comparison
+**Author: Sarah Catherina Völmecke Segovia**
+**Date: 29.05.2026**
+
+To compare DNA methylation between tumour and normal samples, the TCGA sample
+type code was extracted from the sample barcodes. In TCGA barcodes, code `01`
+represents primary tumour samples, while code `11` represents solid tissue
+normal samples.
+
+For this comparison, beta-values were used because they are directly
+interpretable: values close to 0 indicate low methylation and values close to 1 indicate high methylation. The imputed beta-value matrix is used here because missing values have already been handled, while the original beta-value scale is
+preserved.
+
+```{r tumour-normal-boxplot }
+# Author: Sarah Catherina Voelmecke Segovia
+# Use imputed beta-values if they exist. Otherwise use filtered beta-values.
+
+if (exists("beta_imputed")) {beta_for_comparison <- beta_imputed} else {beta_for_comparison <- beta_filtered}
+
+# Extract sample type information from TCGA sample barcodes
+sample_code <- substr(colnames(beta_for_comparison), 14, 15)
+sample_group <- ifelse(sample_code == "01", "Tumour",
+                       ifelse(sample_code == "11", "Normal", "Other"))
+
+# Check how many samples are present in each group
+table(sample_group)
+
+# Keep only tumour and normal samples
+keep_samples <- sample_group %in% c("Tumour", "Normal")
+beta_tumour_normal <- beta_for_comparison[, keep_samples, drop = FALSE]
+sample_group_tn <- sample_group[keep_samples]
+
+# Separate beta-values by sample group
+
+beta_tumour <- beta_tumour_normal[, sample_group_tn == "Tumour", drop = FALSE]
+beta_normal <- beta_tumour_normal[, sample_group_tn == "Normal", drop = FALSE]
+
+# Convert matrices to numeric vectors
+tumour_values <- as.numeric(as.matrix(beta_tumour))
+normal_values <- as.numeric(as.matrix(beta_normal))
+
+# Remove remaining missing values, if any are still present
+tumour_values <- tumour_values[!is.na(tumour_values)]
+normal_values <- normal_values[!is.na(normal_values)]
+
+# Randomly sample beta-values to reduce runtime and memory usage
+set.seed(123)
+
+tumour_sample <- sample(tumour_values,
+                        size = min(100000, length(tumour_values)))
+normal_sample <- sample(normal_values,
+                        size = min(100000, length(normal_values)))
+# Combine sampled values into one data frame for plotting
+boxplot_data <- data.frame(
+  Beta_value = c(tumour_sample, normal_sample),
+  Sample_type = factor(c(rep("Tumour", length(tumour_sample)),
+                         rep("Normal", length(normal_sample))),
+                       levels = c("Tumour", "Normal"))
+)
+# Create boxplot comparing tumour and normal beta-value distributions
+boxplot(Beta_value ~ Sample_type,
+        data = boxplot_data,
+        col = c("lightpink", "lightblue"),
+        outline = FALSE,
+        main = "Tumour vs Normal methylation beta-values",
+        xlab = "Sample type",
+        ylab = "Beta-value")
+
+```
+
+The boxplot compares the distribution of DNA methylation beta-values between
+tumour and normal samples. The median line inside each box represents the central methylation level of each group. The box itself shows the interquartile range,meaning the middle 50% of beta-values. Differences between the two boxes suggest that methylation patterns differ between tumour and normal tissue.
+
+Because the methylation matrix is very large, a random subset of beta-values was used for visualization. This reduces runtime while still representing the global distribution of methylation values in both groups.
 
 
+## Sample-Level Tumour vs. Normal Comparison
+**Author: Sarah Catherina Völmecke Segovia**
+**Date: 29.05.2026**
 
+The previous boxplot compares many CpG beta-values directly. Since CpG values
+from the same sample are not independent, an additional sample-level comparison can be performed by calculating the median methylation value for each sample first. This gives one summary value per sample.
 
+```{r tumour-normal-sample-level-boxplot}
 
+# Author: Sarah Catherina Voelmecke Segovia
+
+# Calculate median methylation per sample
+sample_medians <- apply(beta_tumour_normal, 2, median, na.rm = TRUE)
+sample_level_data <- data.frame(Median_beta_value = sample_medians, Sample_type = factor(sample_group_tn,levels = c("Tumour", "Normal"))
+)
+
+# Create sample-level boxplot
+boxplot(Median_beta_value ~ Sample_type,
+        data = sample_level_data,
+        col = c("lightpink", "lightblue"),
+        outline = FALSE,
+        main = "Sample-level tumour vs normal methylation",
+        xlab = "Sample type",
+        ylab = "Median beta-value per sample")
+
+# Optional statistical comparison
+wilcox.test(Median_beta_value ~ Sample_type,
+            data = sample_level_data)
+```
+
+This second boxplot compares the median methylation level per sample between
+tumour and normal tissue. It is useful because each sample contributes one value,making the comparison less dominated by the very large number of CpG sites.The Wilcoxon test is used as a non-parametric test because methylation beta-values are not normally distributed.
 
 
