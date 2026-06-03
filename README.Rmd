@@ -26,11 +26,11 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```{r}
 # Author: Ali Samet Binici
 
-#meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
-            #               row.names = 1)
-#sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
-             #               row.names = 1)
-#ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
+meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
+                           row.names = 1)
+sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
+                            row.names = 1)
+ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
                             row.names = 1)
 
 ```
@@ -651,4 +651,112 @@ wilcox.test(Median_beta_value ~ Sample_type,
 This second boxplot compares the median methylation level per sample between
 tumour and normal tissue. It is useful because each sample contributes one value,making the comparison less dominated by the very large number of CpG sites.The Wilcoxon test is used as a non-parametric test because methylation beta-values are not normally distributed.
 
+---
 
+# Density Plot & Methylation Variability
+**Author: Ali Samet Binici**
+**Date: 03.06.2026**
+
+---
+
+## Per-Sample Density Plot
+
+Each sample's beta-value distribution is visualised as a density curve.
+Tumour and normal samples are coloured separately to reveal group-level
+differences in methylation profiles.
+
+```{r}
+# Author: Ali Samet Binici
+
+# Extract sample type from TCGA barcodes 
+sample_code_density <- substr(colnames(beta_imputed), 14, 15)
+sample_group_density <- ifelse(sample_code_density == "01", "Tumour",
+                         ifelse(sample_code_density == "11", "Normal", "Other"))
+
+# Assign colours per sample
+col_density <- ifelse(sample_group_density == "Tumour", 
+                      rgb(1, 0.4, 0.4, 0.4),   # red, semi-transparent
+                      rgb(0.2, 0.5, 0.8, 0.4)) # blue, semi-transparent
+
+# Compute y-axis limit across all samples
+ylim_max <- max(sapply(1:ncol(beta_imputed), function(i) {
+  max(density(beta_imputed[, i], na.rm = TRUE)$y)
+}))
+
+# Plot first sample
+plot(density(beta_imputed[, 1], na.rm = TRUE),
+     col  = col_density[1],
+     main = "Per-sample beta-value density",
+     xlab = "Beta-value",
+     ylab = "Density",
+     ylim = c(0, ylim_max * 1.1),
+     lwd  = 1.2)
+
+# Add remaining samples
+for (i in 2:ncol(beta_imputed)) {
+  lines(density(beta_imputed[, i], na.rm = TRUE),
+        col = col_density[i],
+        lwd = 1.2)
+}
+
+legend("topright",
+       legend = c("Tumour", "Normal"),
+       col    = c(rgb(1, 0.4, 0.4, 0.8), rgb(0.2, 0.5, 0.8, 0.8)),
+       lty    = 1,
+       lwd    = 2,
+       cex    = 0.6,
+       box.lwd = 0.5)
+```
+
+---
+
+## Methylation Variability Across CpG Sites
+
+Probe-level variability is quantified by computing the standard deviation
+of beta-values across all samples for each CpG site. Highly variable probes
+are of biological interest as they may reflect cancer-associated methylation
+changes.
+
+```{r}
+# Author: Ali Samet Binici
+
+cpg_sd <- apply(beta_imputed, 1, sd, na.rm = TRUE)
+
+# Summary statistics
+cat("=== CpG VARIABILITY SUMMARY ===\n")
+cat("Mean SD across all CpGs   :", round(mean(cpg_sd),   4), "\n")
+cat("Median SD across all CpGs :", round(median(cpg_sd), 4), "\n")
+cat("Max SD                    :", round(max(cpg_sd),    4), "\n")
+cat("CpGs with SD > 0.2        :", sum(cpg_sd > 0.2),        "\n")
+cat("CpGs with SD > 0.3        :", sum(cpg_sd > 0.3),        "\n")
+
+# Distribution of CpG variability
+plot(density(cpg_sd),
+     main = "Distribution of CpG methylation variability",
+     xlab = "Standard deviation of beta-values",
+     ylab = "Density",
+     col  = "darkgreen",
+     lwd  = 2)
+
+abline(v = 0.2, col = "red",    lty = 2, lwd = 1.5)
+abline(v = 0.3, col = "orange", lty = 2, lwd = 1.5)
+
+legend("topright",
+       legend = c("SD = 0.2", "SD = 0.3"),
+       col    = c("red", "orange"),
+       lty    = 2,
+       lwd    = 1.5)
+```
+
+```{r}
+# Author: Ali Samet Binici
+# Identifying the most variable CpG sites across all samples.
+
+top_n    <- 1000
+top_cpgs <- sort(cpg_sd, decreasing = TRUE)[1:top_n]
+
+cat("=== TOP", top_n, "MOST VARIABLE CpGs ===\n")
+cat("SD range:", round(min(top_cpgs), 4), "to", round(max(top_cpgs), 4), "\n")
+cat("Top 10 most variable CpGs:\n")
+print(round(head(top_cpgs, 10), 4))
+```
