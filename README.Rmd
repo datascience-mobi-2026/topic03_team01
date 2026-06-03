@@ -455,7 +455,7 @@ if (length(consensus) > 0) {
 }
 ```
 Only one sample is being flagged by both methods: TCGA.34.5929.01A.11D.1818.05.
-
+________________________________
 
 # Distribution Analysis
 # Author: Narine Rani Salem 
@@ -541,6 +541,7 @@ hist(normal_sample,
 par(mfrow = c(1, 1))
 ```
 The histograms provide a first visual comparison of methylation beta-value distributions between tumour and normal samples.
+__________________________________________________________
 
 ## Tumor vs. Normal Comparison
 **Author: Sarah Catherina Völmecke Segovia**
@@ -650,5 +651,89 @@ wilcox.test(Median_beta_value ~ Sample_type,
 
 This second boxplot compares the median methylation level per sample between
 tumour and normal tissue. It is useful because each sample contributes one value,making the comparison less dominated by the very large number of CpG sites.The Wilcoxon test is used as a non-parametric test because methylation beta-values are not normally distributed.
+_____________________________________________________________
+# Correlation analysis
+**Author: Ventsislava Valkova Kaneva**
+**Date: 03.06.2026**
+
+First tumor/normal labels are extracted from the sample sheet and assigned TCGA IDs as names. The labels are then reordered to match the sample order in the methylation matrix.
+This ensures that each sample receives the correct clinical annotation for downstream analyses such as heatmaps and PCA visualization.
+
+```{r}
+#Author: VEntsislava Valkova Kaneva
+
+table(sample_sheet$Type)
+
+sample_type <- sample_sheet$Type
+names(sample_type) <- sample_sheet$TCGA.ID
+
+sample_type <- sample_type[colnames(beta_imputed)]
+
+table(sample_type)
+```
+```{r}
+#Author: Ventsislava Valkova Kaneva
+
+install.packages("pheatmap")
+
+library(pheatmap)
+
+cpg_variance <- apply(beta_scaled, 1, var)
+top_cpgs <- names(sort(cpg_variance, decreasing = TRUE))[1:500]
+
+cor_matrix <- cor(beta_scaled[top_cpgs, ])
+
+annotation <- data.frame(Tissue = sample_type)
+rownames(annotation) <- colnames(beta_scaled)
+
+annotation_colors <- list(
+  Tissue = c(
+    "Primary solid Tumor" = "lightpink",
+    "Solid Tissue Normal" = "lightblue"
+  )
+)
+
+pheatmap(
+  cor_matrix,
+  annotation_col = annotation,
+  annotation_row = annotation,
+  annotation_colors = annotation_colors,
+  main = "Sample Correlation Heatmap",
+  fontsize_row = 4,
+  fontsize_col = 4,
+  angle_col = 90,
+  show_rownames = FALSE  
+)
+
+```
+The correlation heatmap based on the 500 most variable CpG sites reveals distinct patterns of DNA methylation similarity among samples.
+
+ * Normal tissue samples show high internal correlation, indicating consistent and stable methylation profiles across healthy lung tissues.
+
+ * Tumor samples show increased heterogeneity, with variable correlations between tumor–tumor comparisons, suggesting biological diversity within the cancer group.
+
+ * Tumor and normal samples are largely separated based on global methylation profiles, although partial overlap between groups indicates variability in tumor epigenetic states.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
