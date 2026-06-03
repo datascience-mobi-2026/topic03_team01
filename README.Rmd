@@ -31,7 +31,7 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 #sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
              #               row.names = 1)
 #ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
-                            row.names = 1)
+#                            row.names = 1)
 
 ```
 
@@ -40,9 +40,9 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```{r}
 # Author: Narine Rani Salem
 
-meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -50,9 +50,9 @@ ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 
 ```{r}
 # Author: Sarah Catherina Völmecke Segovia
 
-meth <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -652,6 +652,7 @@ wilcox.test(Median_beta_value ~ Sample_type,
 This second boxplot compares the median methylation level per sample between
 tumour and normal tissue. It is useful because each sample contributes one value,making the comparison less dominated by the very large number of CpG sites.The Wilcoxon test is used as a non-parametric test because methylation beta-values are not normally distributed.
 _____________________________________________________________
+
 # Correlation analysis
 **Author: Ventsislava Valkova Kaneva**
 **Date: 03.06.2026**
@@ -660,7 +661,7 @@ First tumor/normal labels are extracted from the sample sheet and assigned TCGA 
 This ensures that each sample receives the correct clinical annotation for downstream analyses such as heatmaps and PCA visualization.
 
 ```{r}
-#Author: VEntsislava Valkova Kaneva
+#Author: Ventsislava Valkova Kaneva
 
 table(sample_sheet$Type)
 
@@ -678,13 +679,14 @@ install.packages("pheatmap")
 
 library(pheatmap)
 
-cpg_variance <- apply(beta_scaled, 1, var)
-top_cpgs <- names(sort(cpg_variance, decreasing = TRUE))[1:500]
+cpg_variance <- apply(beta_scaled, 1, var)                         # Compute variance for each CpG site across all samples
+top_cpgs <- names(sort(cpg_variance, decreasing = TRUE))[1:500]    # Select the 500 CpGs with highest variance (most informative features)
 
-cor_matrix <- cor(beta_scaled[top_cpgs, ])
+cor_matrix <- cor(beta_scaled[top_cpgs, ])                         # Compute sample-to-sample Pearson correlation matrix
 
-annotation <- data.frame(Tissue = sample_type)
-rownames(annotation) <- colnames(beta_scaled)
+annotation <- data.frame(Tissue = sample_type)                     # Create annotation table for sample groups (Tumor vs Normal)
+
+rownames(annotation) <- colnames(beta_scaled)                      # Match annotation rows to sample order in methylation matrix
 
 annotation_colors <- list(
   Tissue = c(
