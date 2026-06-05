@@ -493,7 +493,7 @@ To compare methylation beta-value distributions between tumour and normal sample
 # Author: Narine Rani Salem
 
 # Extract sample group information from TCGA sample barcodes
-sample_code <- substr(colnames(beta_filtered), 14, 15)
+sample_code <- substr(colnames(beta_scaled), 14, 15)
 
 sample_group <- ifelse(sample_code == "01", "Tumour",
                        ifelse(sample_code == "11", "Normal", "Other"))
@@ -502,8 +502,8 @@ sample_group <- ifelse(sample_code == "01", "Tumour",
 table(sample_group)
 
 # Separate tumour and normal samples
-beta_tumour <- beta_filtered[, sample_group == "Tumour", drop = FALSE]
-beta_normal <- beta_filtered[, sample_group == "Normal", drop = FALSE]
+beta_tumour <- beta_scaled[, sample_group == "Tumour", drop = FALSE]
+beta_normal <- beta_scaled[, sample_group == "Normal", drop = FALSE]
 
 # Convert to numeric matrices
 beta_tumour_matrix <- as.matrix(beta_tumour)
