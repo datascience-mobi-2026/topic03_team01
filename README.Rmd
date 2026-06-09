@@ -26,11 +26,11 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```{r}
 # Author: Ali Samet Binici
 
-meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
-                           row.names = 1)
-sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
-                            row.names = 1)
-ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
+#meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
+#                           row.names = 1)
+#sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
+#                            row.names = 1)
+#ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
                             row.names = 1)
 
 ```
@@ -229,19 +229,30 @@ Mean imputation is avoided because it can be influenced by extreme values and ma
 
 Normal-model or distribution-based imputation are also not used because beta-values are not normally distributed and do not meet the assumptions required for those methods.
 
-## Simple Scaling
+## Quantile Normalization
 
 ```{r}
-beta_scaled <- apply(beta_imputed, 2, function(x) {
-  (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
-})
+# Author: Ventsislava Valkova Kaneva
+# Date: 09.06.2026
 
+sorted_matrix <- apply(beta_imputed, 2, sort)
+rank_means <- rowMeans(sorted_matrix)
+
+beta_scaled <- beta_imputed
+
+for (i in 1:ncol(beta_imputed)) {
+
+  ranks <- rank(beta_imputed[, i], ties.method = "min")
+  beta_scaled[, i] <- rank_means[ranks]
+}
+
+# Visualize distributions after quantile normalization
 boxplot(beta_scaled,
         outline = FALSE,
         las = 2,
-        main = "Beta-value distributions after scaling")
+        main = "Beta-value distributions after quantile normalization")
 ```
-Simple scaling is used in order to make samples comparable
+Quantile normalization is used in order to make samples comparable.
 
 # Outlier Detection
 **Authors: Ali Samet Binici & Ventsislava Valkova Kaneva**  
@@ -333,7 +344,7 @@ plot(pca_scores$PC1, pca_scores$PC2,
      pch  = 19,
      xlab = paste0("PC1 (", round(var_explained[1], 1), "% variance)"),
      ylab = paste0("PC2 (", round(var_explained[2], 1), "% variance)"),
-     main = "PCA - Sample Outlier Detection with Scaling")
+     main = "PCA - Sample Outlier Detection with Quantile Normalization")
 
 if (any(pca_scores$Outlier)) {
   text(pca_scores$PC1[pca_scores$Outlier],
@@ -668,9 +679,13 @@ table(sample_sheet$Type)
 sample_type <- sample_sheet$Type
 names(sample_type) <- sample_sheet$TCGA.ID
 
-sample_type <- sample_type[colnames(beta_imputed)]
+colnames(beta_scaled) <- gsub("\\.", "-", colnames(beta_scaled))
 
+sample_type <- sample_type[colnames(beta_scaled)]
 table(sample_type)
+
+head(colnames(beta_scaled))
+head(sample_sheet$TCGA.ID)
 ```
 ```{r}
 #Author: Ventsislava Valkova Kaneva
@@ -715,29 +730,7 @@ The correlation heatmap based on the 500 most variable CpG sites reveals distinc
  * Tumor samples show increased heterogeneity, with variable correlations between tumor–tumor comparisons, suggesting biological diversity within the cancer group.
 
  * Tumor and normal samples are largely separated based on global methylation profiles, although partial overlap between groups indicates variability in tumor epigenetic states.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+ 
 ---
 
 # Density Plot & Methylation Variability
