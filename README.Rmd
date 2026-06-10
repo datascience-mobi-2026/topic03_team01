@@ -40,9 +40,9 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```{r}
 # Author: Narine Rani Salem
 
-#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -843,11 +843,14 @@ print(round(head(top_cpgs, 10), 4))
 
 ```{r}
 # Author: Sarah Catherina Völmecke Segovia & Narine Rani Salem
-# Setup required checks and tissue labels
+#This section checks whether tumour and normal samples separate in PCA. It also tests whether tumour samples form smaller subgroups.
 
+# Setup required checks and tissue labels
+# Check that the processed matrix and sample labels exist.
 if (!exists("beta_scaled") || !exists("sample_type")) {
   stop("Run the preprocessing and sample-type annotation sections first.")
 }
+# Check that the cluster package is available.
 if (!requireNamespace("cluster", quietly = TRUE)) {
   stop("The recommended R package 'cluster' is required.")
 }
@@ -857,27 +860,34 @@ sample_type_aligned <- sample_type[colnames(beta_scaled)]
 if (anyNA(sample_type_aligned)) {
   stop("Some beta_scaled samples do not have a matching sample_type label.")
 }
-
+# Now we create simple tissue groups and define their order.
 tissue_group <- ifelse(sample_type_aligned == "Primary solid Tumor", "Tumour",
                        ifelse(sample_type_aligned == "Solid Tissue Normal", "Normal",
                               "Other"))
 tissue_group <- factor(tissue_group, levels = c("Tumour", "Normal", "Other"))
 print(table(tissue_group))
 ```
+# This output shows how many tumour, normal, and other samples are included.
 
 ```{r}
-# PCA preparation - Tumor vs. Normal 
+# PCA preparation - Tumor vs. Normal (using the most variable CpG sites)
 
+# First, calculate CpG variance across all samples.
 pca_probe_variance <- apply(beta_scaled, 1, var, na.rm = TRUE)
+# Remove invalid variance values.
 pca_probe_variance <- pca_probe_variance[is.finite(pca_probe_variance)]
 n_pca_cpgs <- min(500, length(pca_probe_variance))
+# Select the most variable CpG sites and run PCA on them.
 pca_cpgs <- names(sort(pca_probe_variance, decreasing = TRUE))[seq_len(n_pca_cpgs)]
 
 pca_tissue <- prcomp(t(beta_scaled[pca_cpgs, , drop = FALSE]),
                      center = TRUE, scale. = FALSE)
+# Store PC1 and PC2 values and add sample names and tissue labels.
 pca_tissue_scores <- as.data.frame(pca_tissue$x[, 1:2, drop = FALSE])
 pca_tissue_scores$Sample <- rownames(pca_tissue_scores)
 pca_tissue_scores$Tissue <- tissue_group
+
+# Calculate explained variance.
 pca_variance <- summary(pca_tissue)$importance[2, 1:2] * 100
 
 tissue_colours <- c(Tumour = "#D95F8D", Normal = "#4C9ED9", Other = "grey60")
@@ -895,6 +905,7 @@ plot(pca_tissue_scores$PC1, pca_tissue_scores$PC2,
      xlab = paste0("PC1 (", round(pca_variance[1], 1), "% variance)"),
      ylab = paste0("PC2 (", round(pca_variance[2], 1), "% variance)"),
      main = "PCA of tumour and normal samples")
+# Add tissue type legend
 legend("topright",
        legend = levels(droplevels(tissue_group)),
        col = tissue_colours[levels(droplevels(tissue_group))],
@@ -902,10 +913,11 @@ legend("topright",
        title = "Tissue type",
        bty = "n")
 ```
+# The PCA plot shows whether tumour and normal samples separate.
 
 ```{r}
 # Tumour-only subgroup preparation
-
+# Select only tumour samples and create a tumour-only matrix.
 tumour_columns <- tissue_group == "Tumour"
 tumour_matrix <- beta_scaled[, tumour_columns, drop = FALSE]
 
@@ -916,24 +928,31 @@ if (ncol(tumour_matrix) < 4) {
 # Select variable CpGs within tumours, so normal-vs-tumour separation does not determine the tumour subgroup result.
 
 tumour_variance <- apply(tumour_matrix, 1, var, na.rm = TRUE)
+# Remove invalid or non-variable CpGs.
 tumour_variance <- tumour_variance[is.finite(tumour_variance) & tumour_variance > 0]
 n_subgroup_cpgs <- min(500, length(tumour_variance))
 subgroup_cpgs <- names(sort(tumour_variance, decreasing = TRUE))[seq_len(n_subgroup_cpgs)]
 tumour_selected <- tumour_matrix[subgroup_cpgs, , drop = FALSE]
 
 # Use the same general similarity idea as the correlation heatmap, but only for tumour samples. Hierarchical clustering provides candidate subgroup labels.
-
+# Calculate distances between tumour samples.
 tumour_distance <- as.dist(1 - cor(tumour_selected, method = "pearson"))
+# Build a hierarchical clustering tree.
 tumour_tree <- hclust(tumour_distance, method = "average")
 
+# Define possible subgroup numbers.
 max_k <- min(6, ncol(tumour_selected) - 1)
 candidate_k <- 2:max_k
+
+# Calculate silhouette values for each subgroup number.
 mean_silhouette <- sapply(candidate_k, function(k) {
   labels_k <- cutree(tumour_tree, k = k)
   mean(cluster::silhouette(labels_k, tumour_distance)[, "sil_width"])
 })
 
 best_k <- candidate_k[which.max(mean_silhouette)]
+
+# Store the best silhouette value.
 best_silhouette <- max(mean_silhouette)
 tumour_subgroup <- factor(cutree(tumour_tree, k = best_k),
                           labels = paste0("Tumour subgroup ", seq_len(best_k)))
@@ -941,24 +960,27 @@ tumour_subgroup <- factor(cutree(tumour_tree, k = best_k),
 
 ```{r}
 
-#Figure: Evidence for tumour subgroup structure
+#Figure: Evidence for tumour subgroup structure (Best number of tumour subgroups)
 
 plot(candidate_k, mean_silhouette,
      type = "b", pch = 19,
      xlab = "Number of tumour subgroups",
      ylab = "Mean silhouette width",
      main = "Evidence for tumour subgroup structure")
+
+# Mark the selected subgroup number.
 abline(v = best_k, col = "#D95F8D", lty = 2)
 ```
 
 ```{r}
-
 # Figure: Tumour-only clustering dendrogram
 
 plot(tumour_tree,
      labels = FALSE,
      main = paste0("Tumour-only clustering (selected k = ", best_k, ")"),
      xlab = "Tumour samples", sub = "")
+
+# Draw rectangles around the selected subgroups.
 rect.hclust(tumour_tree, k = best_k, border = seq_len(best_k) + 1)
 
 # Permutation test: independently shuffle each CpG across tumour samples. This
@@ -969,8 +991,13 @@ rect.hclust(tumour_tree, k = best_k, border = seq_len(best_k) + 1)
 
 # Permutatuion Test for subgroup validation
 
+# Make the random test reproducible.
 set.seed(123)
+
+# Set the number of permutations.
 n_permutations <- 200
+
+# Shuffle CpG values and repeat the clustering.
 null_best_silhouette <- replicate(n_permutations, {
   permuted <- t(apply(tumour_selected, 1, sample, replace = FALSE))
   permuted_distance <- as.dist(1 - cor(permuted, method = "pearson"))
@@ -980,18 +1007,25 @@ null_best_silhouette <- replicate(n_permutations, {
     mean(cluster::silhouette(labels_k, permuted_distance)[, "sil_width"])
   }))
 })
-
+# Calculate the permutation p-value.
 subgroup_p_value <- (1 + sum(null_best_silhouette >= best_silhouette)) /
                     (n_permutations + 1)
 
+
 # PCA of tumours alone, coloured by the data-derived subgroup labels.
 
+# Run PCA only on tumour samples.
 tumour_pca <- prcomp(t(tumour_selected), center = TRUE, scale. = FALSE)
+
+# Store PC1 and PC2 values and add subgroups labels.
 tumour_pca_scores <- as.data.frame(tumour_pca$x[, 1:2, drop = FALSE])
 tumour_pca_scores$Subgroup <- tumour_subgroup[rownames(tumour_pca_scores)]
+
+# Calculate explained variance and create one color for each subgroup.
 tumour_pca_variance <- summary(tumour_pca)$importance[2, 1:2] * 100
 subgroup_colours <- grDevices::hcl.colors(best_k, palette = "Dark 3")
 
+# Figure: PCA of candidate tumour subgroups
 plot(tumour_pca_scores$PC1, tumour_pca_scores$PC2,
      col = subgroup_colours[tumour_pca_scores$Subgroup],
      pch = 19, cex = 1.1,
@@ -1001,12 +1035,13 @@ plot(tumour_pca_scores$PC1, tumour_pca_scores$PC2,
 legend("topright", levels(tumour_subgroup),
        col = subgroup_colours, pch = 19, bty = "n")
 
+# Create a table with sample names and subgroup labels.
 subgroup_results <- data.frame(
   Sample = names(tumour_subgroup),
   Subgroup = tumour_subgroup,
   row.names = NULL
 )
-
+# Print validation results.
 cat("\n=== TUMOUR SUBGROUP VALIDATION ===\n")
 cat("Tumour samples:", ncol(tumour_selected), "\n")
 cat("CpGs used:", nrow(tumour_selected), "\n")
@@ -1017,6 +1052,7 @@ cat("Subgroup sizes:\n")
 print(table(tumour_subgroup))
 print(subgroup_results)
 
+# Interpret subgroup strength.
 if (best_silhouette < 0.25 || subgroup_p_value >= 0.05) {
   cat("Interpretation: subgroup evidence is weak or not statistically convincing.\n")
 } else if (best_silhouette < 0.50) {
