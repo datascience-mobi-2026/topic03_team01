@@ -50,9 +50,9 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 ```{r}
 # Author: Sarah Catherina Völmecke Segovia
 
-#meth <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("/Users/victoriavolmecke/Desktop/Bioinfo 03-01/CpG_annotation.csv", row.names = 1)
+meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -839,4 +839,189 @@ cat("=== TOP", top_n, "MOST VARIABLE CpGs ===\n")
 cat("SD range:", round(min(top_cpgs), 4), "to", round(max(top_cpgs), 4), "\n")
 cat("Top 10 most variable CpGs:\n")
 print(round(head(top_cpgs, 10), 4))
+```
+
+```{r}
+# Author: Sarah Catherina Völmecke Segovia & Narine Rani Salem
+# Setup required checks and tissue labels
+
+if (!exists("beta_scaled") || !exists("sample_type")) {
+  stop("Run the preprocessing and sample-type annotation sections first.")
+}
+if (!requireNamespace("cluster", quietly = TRUE)) {
+  stop("The recommended R package 'cluster' is required.")
+}
+
+# Now we make sure sample labels are aligned with the columns of the methylation matrix.
+sample_type_aligned <- sample_type[colnames(beta_scaled)]
+if (anyNA(sample_type_aligned)) {
+  stop("Some beta_scaled samples do not have a matching sample_type label.")
+}
+
+tissue_group <- ifelse(sample_type_aligned == "Primary solid Tumor", "Tumour",
+                       ifelse(sample_type_aligned == "Solid Tissue Normal", "Normal",
+                              "Other"))
+tissue_group <- factor(tissue_group, levels = c("Tumour", "Normal", "Other"))
+print(table(tissue_group))
+```
+
+```{r}
+# PCA preparation - Tumor vs. Normal 
+
+pca_probe_variance <- apply(beta_scaled, 1, var, na.rm = TRUE)
+pca_probe_variance <- pca_probe_variance[is.finite(pca_probe_variance)]
+n_pca_cpgs <- min(500, length(pca_probe_variance))
+pca_cpgs <- names(sort(pca_probe_variance, decreasing = TRUE))[seq_len(n_pca_cpgs)]
+
+pca_tissue <- prcomp(t(beta_scaled[pca_cpgs, , drop = FALSE]),
+                     center = TRUE, scale. = FALSE)
+pca_tissue_scores <- as.data.frame(pca_tissue$x[, 1:2, drop = FALSE])
+pca_tissue_scores$Sample <- rownames(pca_tissue_scores)
+pca_tissue_scores$Tissue <- tissue_group
+pca_variance <- summary(pca_tissue)$importance[2, 1:2] * 100
+
+tissue_colours <- c(Tumour = "#D95F8D", Normal = "#4C9ED9", Other = "grey60")
+tissue_shapes <- c(Tumour = 19, Normal = 17, Other = 4)
+```
+
+```{r}
+
+# Figure: PCA of tumor and normal samples
+
+plot(pca_tissue_scores$PC1, pca_tissue_scores$PC2,
+     col = tissue_colours[as.character(pca_tissue_scores$Tissue)],
+     pch = tissue_shapes[as.character(pca_tissue_scores$Tissue)],
+     cex = 1.1,
+     xlab = paste0("PC1 (", round(pca_variance[1], 1), "% variance)"),
+     ylab = paste0("PC2 (", round(pca_variance[2], 1), "% variance)"),
+     main = "PCA of tumour and normal samples")
+legend("topright",
+       legend = levels(droplevels(tissue_group)),
+       col = tissue_colours[levels(droplevels(tissue_group))],
+       pch = tissue_shapes[levels(droplevels(tissue_group))],
+       title = "Tissue type",
+       bty = "n")
+```
+
+```{r}
+# Tumour-only subgroup preparation
+
+tumour_columns <- tissue_group == "Tumour"
+tumour_matrix <- beta_scaled[, tumour_columns, drop = FALSE]
+
+if (ncol(tumour_matrix) < 4) {
+  stop("At least four tumour samples are needed for subgroup analysis.")
+}
+
+# Select variable CpGs within tumours, so normal-vs-tumour separation does not determine the tumour subgroup result.
+
+tumour_variance <- apply(tumour_matrix, 1, var, na.rm = TRUE)
+tumour_variance <- tumour_variance[is.finite(tumour_variance) & tumour_variance > 0]
+n_subgroup_cpgs <- min(500, length(tumour_variance))
+subgroup_cpgs <- names(sort(tumour_variance, decreasing = TRUE))[seq_len(n_subgroup_cpgs)]
+tumour_selected <- tumour_matrix[subgroup_cpgs, , drop = FALSE]
+
+# Use the same general similarity idea as the correlation heatmap, but only for tumour samples. Hierarchical clustering provides candidate subgroup labels.
+
+tumour_distance <- as.dist(1 - cor(tumour_selected, method = "pearson"))
+tumour_tree <- hclust(tumour_distance, method = "average")
+
+max_k <- min(6, ncol(tumour_selected) - 1)
+candidate_k <- 2:max_k
+mean_silhouette <- sapply(candidate_k, function(k) {
+  labels_k <- cutree(tumour_tree, k = k)
+  mean(cluster::silhouette(labels_k, tumour_distance)[, "sil_width"])
+})
+
+best_k <- candidate_k[which.max(mean_silhouette)]
+best_silhouette <- max(mean_silhouette)
+tumour_subgroup <- factor(cutree(tumour_tree, k = best_k),
+                          labels = paste0("Tumour subgroup ", seq_len(best_k)))
+```
+
+```{r}
+
+#Figure: Evidence for tumour subgroup structure
+
+plot(candidate_k, mean_silhouette,
+     type = "b", pch = 19,
+     xlab = "Number of tumour subgroups",
+     ylab = "Mean silhouette width",
+     main = "Evidence for tumour subgroup structure")
+abline(v = best_k, col = "#D95F8D", lty = 2)
+```
+
+```{r}
+
+# Figure: Tumour-only clustering dendrogram
+
+plot(tumour_tree,
+     labels = FALSE,
+     main = paste0("Tumour-only clustering (selected k = ", best_k, ")"),
+     xlab = "Tumour samples", sub = "")
+rect.hclust(tumour_tree, k = best_k, border = seq_len(best_k) + 1)
+
+# Permutation test: independently shuffle each CpG across tumour samples. This
+# destroys coordinated sample structure while retaining each CpG's distribution.
+```
+
+```{r}
+
+# Permutatuion Test for subgroup validation
+
+set.seed(123)
+n_permutations <- 200
+null_best_silhouette <- replicate(n_permutations, {
+  permuted <- t(apply(tumour_selected, 1, sample, replace = FALSE))
+  permuted_distance <- as.dist(1 - cor(permuted, method = "pearson"))
+  permuted_tree <- hclust(permuted_distance, method = "average")
+  max(sapply(candidate_k, function(k) {
+    labels_k <- cutree(permuted_tree, k = k)
+    mean(cluster::silhouette(labels_k, permuted_distance)[, "sil_width"])
+  }))
+})
+
+subgroup_p_value <- (1 + sum(null_best_silhouette >= best_silhouette)) /
+                    (n_permutations + 1)
+
+# PCA of tumours alone, coloured by the data-derived subgroup labels.
+
+tumour_pca <- prcomp(t(tumour_selected), center = TRUE, scale. = FALSE)
+tumour_pca_scores <- as.data.frame(tumour_pca$x[, 1:2, drop = FALSE])
+tumour_pca_scores$Subgroup <- tumour_subgroup[rownames(tumour_pca_scores)]
+tumour_pca_variance <- summary(tumour_pca)$importance[2, 1:2] * 100
+subgroup_colours <- grDevices::hcl.colors(best_k, palette = "Dark 3")
+
+plot(tumour_pca_scores$PC1, tumour_pca_scores$PC2,
+     col = subgroup_colours[tumour_pca_scores$Subgroup],
+     pch = 19, cex = 1.1,
+     xlab = paste0("PC1 (", round(tumour_pca_variance[1], 1), "% variance)"),
+     ylab = paste0("PC2 (", round(tumour_pca_variance[2], 1), "% variance)"),
+     main = "PCA of tumour samples and candidate subgroups")
+legend("topright", levels(tumour_subgroup),
+       col = subgroup_colours, pch = 19, bty = "n")
+
+subgroup_results <- data.frame(
+  Sample = names(tumour_subgroup),
+  Subgroup = tumour_subgroup,
+  row.names = NULL
+)
+
+cat("\n=== TUMOUR SUBGROUP VALIDATION ===\n")
+cat("Tumour samples:", ncol(tumour_selected), "\n")
+cat("CpGs used:", nrow(tumour_selected), "\n")
+cat("Selected number of subgroups:", best_k, "\n")
+cat("Mean silhouette width:", round(best_silhouette, 3), "\n")
+cat("Permutation p-value:", signif(subgroup_p_value, 3), "\n")
+cat("Subgroup sizes:\n")
+print(table(tumour_subgroup))
+print(subgroup_results)
+
+if (best_silhouette < 0.25 || subgroup_p_value >= 0.05) {
+  cat("Interpretation: subgroup evidence is weak or not statistically convincing.\n")
+} else if (best_silhouette < 0.50) {
+  cat("Interpretation: there is statistically supported but moderate subgroup structure.\n")
+} else {
+  cat("Interpretation: there is strong, statistically supported subgroup structure.\n")
+}
 ```
