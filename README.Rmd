@@ -840,6 +840,9 @@ cat("SD range:", round(min(top_cpgs), 4), "to", round(max(top_cpgs), 4), "\n")
 cat("Top 10 most variable CpGs:\n")
 print(round(head(top_cpgs, 10), 4))
 ```
+_______________________________________________
+
+# Clustering & Subgroup-Identification 
 
 ```{r}
 # Author: Sarah Catherina Völmecke Segovia & Narine Rani Salem
@@ -1061,3 +1064,103 @@ if (best_silhouette < 0.25 || subgroup_p_value >= 0.05) {
   cat("Interpretation: there is strong, statistically supported subgroup structure.\n")
 }
 ```
+
+_____________________________________________________
+***Author: Ventsislaava Valkova Kaneva***
+***Date: 12.06.2026***
+
+# Differential Methylation 
+
+## Converting ß-values to M-values
+
+```{r}
+# Auhtor: Ventsislava Valkova Kaneva
+
+m_values <- log2((beta_imputed + 1e-6) / (1 - beta_imputed + 1e-6))           # +1e-6 is added to ensure no infinite values are present
+```
+
+## CpG-wise t-test 
+
+```{r}
+# Auhtor: Ventsislava Valkova Kaneva
+
+p_values <- apply(m_values, 1, function(cpg) {
+  t.test(cpg ~ sample_type)$p.value
+})
+```
+
+## Testing correction using Benjamini-Hochberg False Discorvery rate control
+
+```{r}
+# Author: Ventsislava Valkova Kaneva
+
+p_adj <- p.adjust(p_values, method = "BH") 
+```
+
+Since methylation analysis involves testing hundreds of thousands of CpG sites independently, multiple testing correction is required to control for false positives. 
+The Benjamini–Hochberg procedure is applied to adjust p-values by controlling the false discovery rate (FDR), which limits the expected proportion of falsely declared significant CpGs among all significant results.
+
+## Effect size
+
+```{r}
+# Auhtor: Ventsislava Valkova Kaneva
+
+mean_tumor <- rowMeans(beta_imputed[, sample_type == "Primary solid Tumor"])
+mean_normal <- rowMeans(beta_imputed[, sample_type == "Solid Tissue Normal"])
+
+delta_beta <- mean_tumor - mean_normal
+
+# We combine the results:
+
+dm_results <- data.frame(
+  CpG = rownames(beta_imputed),
+  p_value = p_values,
+  p_adj = p_adj,
+  delta_beta = delta_beta
+)
+
+# Define significant CpGs:
+
+dm_sig <- dm_results[
+  dm_results$p_adj < 0.05 &
+  abs(dm_results$delta_beta) > 0.2,
+]
+```
+
+
+## Basic summary (for overview)
+
+```{r}
+# Author: Ventsislava Valkova Kaneva 
+
+cat("Total significant CpGs:", nrow(dm_sig), "\n")
+cat("Hypermethylated:", sum(dm_sig$delta_beta > 0), "\n")
+cat("Hypomethylated:", sum(dm_sig$delta_beta < 0), "\n")
+```
+
+## Valcano plot 
+
+```{r}
+# Author: Ventsislava Valkova Kaneva
+
+plot(dm_results$delta_beta,
+     -log10(dm_results$p_adj),
+     pch = 16,
+     col = "lightpink",
+     xlab = "Delta beta (Tumour - Normal)",
+     ylab = "-log10(FDR)",
+     main = "Differential Methylation")
+
+points(dm_sig$delta_beta,
+       -log10(dm_sig$p_adj),
+       col = "lightblue",
+       pch = 16)
+```
+This volcano plot visualises both the magnitude of methylation change (Δβ) and statistical significance across CpG sites. 
+Tumour and normal samples show widespread differential methylation, with a large number of significant CpGs -> 33036. 
+A greater proportion of CpGs are hypomethylated in tumour samples, indicating a global reduction in DNA methylation levels, which is a common feature of cancer-associated epigenetic reprogramming.
+ -> This plot helps us identify "strong candidates" for further analysis.
+ 
+ 
+
+
