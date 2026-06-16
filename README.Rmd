@@ -1318,3 +1318,92 @@ for (gene in c("TBX4", "TRIM15")) {
 
 Both TBX4 and TRIM15 show significant differential methylation. TBX4 is predominantly hypermethylated in tumour samples, suggesting epigenetic silencing, while TRIM15 is mostly hypomethylated.
 
+__________________________________________
+***Author: Ventsislava Valkova Kaneva***
+***Date: 16.06.2026***
+
+# Where do differential methylation events occur in the genome?
+
+```{r}
+# Auhtor: Ventsislava Valkova Kaneva
+
+top20_cgi <- ano[top20_names, "CGI.Relation"]
+table(top20_cgi)
+
+sig_cgi <- ano[dm_sig$CpG, "CGI.Relation"]
+
+table(sig_cgi)
+prop.table(table(sig_cgi))
+```
+
+Tumour separation is driven by promoter-associated CpGs, but overall methylation changes are dominated by non-promoter regions.
+
+## Barplot to show differences
+
+```{r}
+# Auhtor: Ventsislava Valkova Kaneva
+
+# Building the tables 
+top20_tab <- table(ano[top20_names, "CGI.Relation"])
+sig_tab   <- table(ano[dm_sig$CpG,  "CGI.Relation"])
+
+# Checking what levels actually exist
+print(top20_tab)
+print(sig_tab)
+
+# Getting shared + unique levels, filling missing with 0
+all_levels <- union(names(top20_tab), names(sig_tab))
+
+top20_vec <- setNames(as.numeric(top20_tab[all_levels]), all_levels)
+sig_vec   <- setNames(as.numeric(sig_tab[all_levels]),   all_levels)
+
+top20_vec[is.na(top20_vec)] <- 0
+sig_vec[is.na(sig_vec)]     <- 0
+
+# Building proportions
+comparison <- rbind(
+  Top20_PC1       = top20_vec / sum(top20_vec),
+  All_Significant = sig_vec   / sum(sig_vec)
+)
+
+# Sanity check before plotting
+print(comparison)
+print(range(comparison))
+
+# Plotting
+par(mar = c(8, 4, 4, 2))
+
+barplot(comparison,
+        beside    = TRUE,
+        col       = c("palevioletred1", "darkseagreen"),
+        las       = 2,
+        main      = "CpG Island Distribution: Drivers vs Significant CpGs",
+        ylab      = "Proportion",
+        ylim      = c(0, max(comparison) * 1.2))
+
+legend("topright",
+       legend = c("Top20 PC1", "All Significant"),
+       fill   = c("palevioletred1", "darkseagreen"),
+       bty    = "n")
+```
+CpG island distribution of the top 20 PC1-driving CpGs (pink) compared to all statistically significant CpGs (green). The PC1 drivers are strongly enriched in CpG islands (75% vs 23%), whereas the broader significant set is dominated by Open Sea regions (47% vs ~0%). 
+
+This suggests that tumour separation along PC1 is driven by promoter-associated CpG island methylation, while the majority of significant CpGs reflect diffuse, non-regulatory methylation changes.
+
+-> Legend:
+° Island — sits directly within a CpG island 
+° North Shore — within 2kb upstream of a CpG island
+° South Shore — within 2kb downstream of a CpG island
+° North Shelf — 2–4kb upstream of a CpG island
+° South Shelf — 2–4kb downstream of a CpG island
+° Open Sea — >4kb from any CpG island, essentially isolated CpGs in the genome
+
+______________________________________________________________
+
+
+
+
+
+
+
+
