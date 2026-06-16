@@ -1162,5 +1162,159 @@ A greater proportion of CpGs are hypomethylated in tumour samples, indicating a 
  -> This plot helps us identify "strong candidates" for further analysis.
  
  
+---
 
+# CpGs with Most Influence on PC1
+**Author: Ali Samet Binici**
+**Date: 16.06.2026**
+
+The PCA loadings indicate how strongly each CpG contributes to each PC. I extract the CpGs with the highest  loadings on PC1, as these probes seperate the tumour vs normal most strongly.
+
+```{r}
+# Author: Ali Samet Binici
+# Extracting PC1 loadings from the tumour vs normal PCA.
+
+pc1_loadings <- pca_tissue$rotation[, 1]
+
+# Sort by loading value
+pc1_loadings_sorted <- sort(abs(pc1_loadings), decreasing = TRUE)
+
+# Top 20 most influential CpGs
+top20_pc1 <- pc1_loadings_sorted[1:20]
+
+cat("=== TOP 20 CpGs DRIVING PC1 ===\n")
+print(round(top20_pc1, 4))
+```
+
+```{r}
+# Author: Ali Samet Binici
+# Visualising the top 20 CpGs by their PC1 loading values.
+
+top20_names    <- names(top20_pc1)
+top20_original <- pc1_loadings[top20_names]
+top20_ordered  <- sort(top20_original)
+
+barplot(top20_ordered, horiz  = TRUE, las    = 1, cex.names = 0.65, col    = ifelse(top20_ordered > 0, "red", "steelblue"), main   = "Top 20 CpGs with most influence on PC1",
+        xlab   = "PC1 loading")
+
+abline(v = 0, col = "black", lwd = 1)
+
+legend("bottomright", legend = c("Positive loading", "Negative loading"), fill   = c("red", "steelblue"), bty    = "n", cex    = 0.8)
+```
+
+Positive PC1 loadings indicate CpGs that are more methylated in the direction
+of one group (tumour or normal), while negative loadings indicate the opposite.
+The CpGs shown here are the strongest drivers of the tumour vs normal separation
+ in the PCA plot.
+
+```{r}
+# Confirming top 20 most influential CpGs according to PC1 loadings are also present in "dm_sig" 
+cat("Top 20 PC1 CpGs also in dm_sig:", sum(top20_names %in% dm_sig$CpG), "/ 20\n")
+```
+All 20 CpGs with the strongest influence on PC1 are also present in the differentially methylated CpGs list, confirming that the tumour vs normal separation observed in PCA is statistically supported.
+
+# Gene Mapping
+**Author: Ali Samet Binici**
+
+To link differentially methylated CpG sites to biological context, CpG
+coordinates from the filtered annotation were mapped to gene locations using
+the GENCODE v19 reference annotation. This allows us to identify which
+genes are associated with the CpGs driving tumour vs normal separation and
+which genes of interest show significant differential methylation.
+
+```{r}
+# Author: Ali Samet Binici
+
+# Reading the GTF file
+gtf <- read.table("~/Desktop/Bioinfo LUSC/gencode.v19.annotation.gtf_withproteinids",
+                  sep = "\t",
+                  quote = "",
+                  comment.char = "#",
+                  stringsAsFactors = FALSE)
+
+colnames(gtf) <- c("chr", "source", "feature", "start", "end", 
+                    "score", "strand", "frame", "attributes")
+
+# Taking out only the gene lines
+
+gtf_genes <- gtf[gtf$feature == "gene", ]
+
+cat("Genes loaded:", nrow(gtf_genes), "\n")
+
+
+
+```
+
+```{r}
+# Getting coordinates of top 20 PC1 CpGs
+top20_coords <- ano[top20_names, c("Chromosome", "Start", "End")]
+head(top20_coords)
+```
+
+```{r}
+# Extract gene name from GTF attributes column
+extract_gene_name <- function(attributes) {
+  m <- regmatches(attributes, regexpr('gene_name "[^"]*"', attributes))
+  if (length(m) == 0) return(NA)
+  gsub('gene_name "|"', '', m)
+}
+
+gtf_genes$gene_name <- sapply(gtf_genes$attributes, extract_gene_name)
+
+# Map each top20 CpG to a gene
+top20_gene_mapping <- data.frame(
+  CpG        = top20_names,
+  Chromosome = top20_coords$Chromosome,
+  Start      = top20_coords$Start,
+  Gene       = NA_character_,
+  stringsAsFactors = FALSE
+)
+
+for (i in seq_len(nrow(top20_gene_mapping))) {
+  chr   <- top20_gene_mapping$Chromosome[i]
+  pos   <- top20_gene_mapping$Start[i]
+  
+  # Find genes on same chromosome that overlap with CpG position
+  hits <- gtf_genes[
+    gtf_genes$chr == chr &
+    gtf_genes$start <= pos &
+    gtf_genes$end   >= pos,
+  ]
+  
+  if (nrow(hits) > 0) {
+    top20_gene_mapping$Gene[i] <- paste(hits$gene_name, collapse = ", ")
+  } else {
+    top20_gene_mapping$Gene[i] <- "Intergenic"
+  }
+}
+
+print(top20_gene_mapping[, c("CpG", "Gene")])
+```
+```{r}
+# Find CpGs overlapping TBX4 and TRIM15
+for (gene in c("TBX4", "TRIM15")) {
+  gene_info <- genes_of_interest[genes_of_interest$gene_name == gene, ]
+  
+  # Find CpGs in ano that fall within this gene
+  cpgs_in_gene <- rownames(ano)[
+    ano$Chromosome == gene_info$chr &
+    ano$Start      >= gene_info$start &
+    ano$End        <= gene_info$end
+  ]
+  
+  # How many are in dm_sig?
+  cpgs_in_dm_sig <- cpgs_in_gene[cpgs_in_gene %in% dm_sig$CpG]
+  
+  cat("\n===", gene, "===\n")
+  cat("CpGs in gene         :", length(cpgs_in_gene), "\n")
+  cat("CpGs in dm_sig       :", length(cpgs_in_dm_sig), "\n")
+  if (length(cpgs_in_dm_sig) > 0) {
+    cat("Significant CpGs:\n")
+    print(dm_sig[dm_sig$CpG %in% cpgs_in_dm_sig, 
+                 c("CpG", "p_adj", "delta_beta")])
+  }
+}
+```
+
+Both TBX4 and TRIM15 show significant differential methylation. TBX4 is predominantly hypermethylated in tumour samples, suggesting epigenetic silencing, while TRIM15 is mostly hypomethylated.
 
