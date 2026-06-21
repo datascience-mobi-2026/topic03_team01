@@ -1142,26 +1142,213 @@ cat("Hypomethylated:", sum(dm_sig$delta_beta < 0), "\n")
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
+# Date: 21.06.2026
+
+# Gene extraction
+gtf <- read.table("Data_Analysis_LUSC/gencode.v19.annotation.gtf",
+                  sep = "\t",
+                  quote = "",
+                  comment.char = "#",
+                  stringsAsFactors = FALSE)
+
+colnames(gtf) <- c("chr", "source", "feature", "start", "end", 
+                    "score", "strand", "frame", "attributes")
+
+gtf_genes <- gtf[gtf$feature == "gene", ]
+
+extract_gene_name <- function(attributes) {
+  m <- regmatches(attributes, regexpr('gene_name "[^"]*"', attributes))
+  if (length(m) == 0) return(NA)
+  gsub('gene_name "|"', '', m)
+}
+
+gtf_genes$gene_name <- sapply(gtf_genes$attributes, extract_gene_name)
+```
+
+
+```{r}
+# Author: Ventsislava Valkova Kaneva
+
+# Get top 20 CpGs by largest effect size (absolute delta beta)
+top20_dm <- dm_sig[order(abs(dm_sig$delta_beta), decreasing = TRUE)[1:20], ]
+
+# Create empty table to store CpG-to-gene mappings
+top20_gene_mapping <- data.frame(
+  CpG  = top20_dm$CpG,
+  Gene = NA_character_,
+  stringsAsFactors = FALSE
+)
+
+# For each of the top 20 CpGs, find which gene it falls inside
+for (i in seq_len(nrow(top20_gene_mapping))) {
+  chr <- ano[top20_gene_mapping$CpG[i], "Chromosome"]
+  pos <- ano[top20_gene_mapping$CpG[i], "Start"]
+  
+  # Find genes on the same chromosome that overlap this CpG position
+  hits <- gtf_genes[gtf_genes$chr == chr &
+                    gtf_genes$start <= pos &
+                    gtf_genes$end   >= pos, ]
+  
+  # Use gene name if found, otherwise keep CpG ID as fallback
+  top20_gene_mapping$Gene[i] <- if (nrow(hits) > 0) {
+    paste(hits$gene_name, collapse = ", ")
+  } else {
+    top20_gene_mapping$CpG[i]
+  }
+}
+
 
 plot(dm_results$delta_beta,
      -log10(dm_results$p_adj),
-     pch = 16,
-     col = "lightpink",
-     xlab = "Delta beta (Tumour - Normal)",
+     pch  = 16,
+     col  = "grey80",                # all CpGs in grey
+     cex  = 0.5,
+     xlab = "Delta Beta (Tumour - Normal)",
      ylab = "-log10(FDR)",
-     main = "Differential Methylation")
+     main = "Differential Methylation: Tumour vs Normal")
 
-points(dm_sig$delta_beta,
-       -log10(dm_sig$p_adj),
-       col = "lightblue",
-       pch = 16)
+# Split significant CpGs 
+sig_hyper <- dm_sig[dm_sig$delta_beta > 0, ]   # hypermethylation in tumour
+sig_hypo  <- dm_sig[dm_sig$delta_beta < 0, ]   # hypomethylation in tumour
+
+points(sig_hyper$delta_beta, -log10(sig_hyper$p_adj),
+       col = "palevioletred1", pch = 16, cex = 0.7)
+points(sig_hypo$delta_beta, -log10(sig_hypo$p_adj),
+       col = "lightblue", pch = 16, cex = 0.7)
+
+# Dashed lines marking significance threshold and zero effect
+abline(h = -log10(0.05), col = "black", lty = 2, lwd = 1.2)
+abline(v = 0,            col = "black", lty = 2, lwd = 1.0)
+
+# Highlight top 20 by effect size in red on top of existing points
+points(top20_dm$delta_beta, -log10(top20_dm$p_adj),
+       col = "red", pch = 16, cex = 1.0)
+
+# Label only top 5 to avoid crowding, using gene names
+top5_label <- top20_dm[1:5, ]
+top5_genes <- top20_gene_mapping$Gene[1:5]
+
+text(top5_label$delta_beta, -log10(top5_label$p_adj),
+     labels = top5_genes,
+     cex    = 0.6,
+     pos    = 2,       # place text to the left of the dot
+     offset = 0.8)
+
+legend("topleft",
+       legend = c("Not significant", "Hypermethylated", "Hypomethylated", "Top 20 effect size"),
+       col    = c("grey80", "palevioletred1", "lightblue", "red"),
+       pch    = 16,
+       bty    = "n",
+       cex    = 0.8)
+
 ```
+
 This volcano plot visualises both the magnitude of methylation change (Δβ) and statistical significance across CpG sites. 
 Tumour and normal samples show widespread differential methylation, with a large number of significant CpGs -> 33036. 
-A greater proportion of CpGs are hypomethylated in tumour samples, indicating a global reduction in DNA methylation levels, which is a common feature of cancer-associated epigenetic reprogramming.
- -> This plot helps us identify "strong candidates" for further analysis.
- 
- 
+
+Each dot represents one CpG, with grey dots indicating non-significant CpGs, pink dots hypermethylated CpGs and blue dots hypomethylated CpGs in tumour relative to normal tissue. The dashed horizontal line marks the significance threshold (FDR = 0.05) and the dashed vertical line marks zero effect. 
+
+The top 20 CpGs with the largest effect size (delta beta) are highlighted in red, all of which are hypermethylated in tumour samples. These represent the most biologically meaningful methylation changes and are investigated further below.
+
+```{r}
+# Author: Ventsislava Valkova Kaneva
+# Date: 21.06.2026
+
+print(top20_gene_mapping)       # check which genes are in the top 20
+
+# Check in which regions the top 20 CpGs exist
+top20_anno <- ano[top20_dm$CpG, c("Chromosome", "Start", "CGI.Relation")]
+top20_anno$Gene       <- top20_gene_mapping$Gene
+top20_anno$delta_beta <- top20_dm$delta_beta
+
+# Reorder so Gene is first column
+top20_anno <- top20_anno[, c("Gene", "Chromosome", "Start", "CGI.Relation", "delta_beta")]
+
+print(top20_anno, row.names = FALSE)
+
+```
+Of the top 20 CpGs by effect size, 15 are located within CpG islands and 5 in shore regions. The named genes TFAP2B, IRX4, DMRTA2, HOXD9, MCIDAS, and PAX6 all show strong island hypermethylation (delta beta > 0.55), consistent with epigenetic silencing of promoter-associated regulatory genes in LUSC. Notably, DMRTA2 is represented by two independent CpGs, strengthening the evidence for its silencing.
+
+TFAP2B -> TF; correlation between lower expression and advanced cancers (https://doi.org/10.3390/cells12040667)
+-
+IRX4 -> TSG; Has been shown to silence its expression and promote tumour growth in pancreatic cancer (https://pubmed.ncbi.nlm.nih.gov/32894817/), suggesting a potential tumour suppressive role that may extend to LUSC.
+-
+DMRTA2 -> TF involved in cell fate determination; Its hypermethylation in LUSC tumours has been associated with poor overall survival (https://pmc.ncbi.nlm.nih.gov/articles/PMC7815356/), consistent with epigenetic silencing of a developmentally regulated gene in tumour tissue. Strikingly, the exact CpG probe identified in our analysis (cg16732616) was independently reported among the top differentially methylated sites in high tumour mutation burden NSCLC (https://pmc.ncbi.nlm.nih.gov/articles/PMC6660715/), providing independent validation of our finding.
+-
+HOXD9 -> Hypermethylation has been identified as an enriched pathway in LUSC (https://www.sciencedirect.com/science/article/pii/S2589004223010908), though the specific functional role of HOXD9 methylation in LUSC requires further investigation
+-
+MCIDAS -> involved in cilia development, DNA regulation, and multiciliogenesis. While MCIDAS hypermethylation has been reported in colorectal cancer progression (https://www.mdpi.com/1422-0067/18/3/535), no studies to date have specifically investigated its methylation or functional role in LUSC.
+-
+PAX6 -> TSG (https://doi.org/10.1038/s41598-018-23417-z); Hypermethylation has been directly linked to poor prognosis in NSCLC, correlating with advanced tumour stage and reduced overall survival (https://pmc.ncbi.nlm.nih.gov/articles/PMC4637690/)
+
+## Visualization
+
+```{r}
+# Author: Ventsislava Valkova Kaneva
+# Date: 21.06.2026
+
+sample_type <- ifelse(grepl("-01A-", colnames(beta_scaled)), "Tumour", "Normal")    # Check how many tumour and how many normal
+table(sample_type)
+
+heatmap_matrix <- beta_scaled[top20_dm$CpG, ]          # Extracting the top 20 CpGs from beta_scaled
+
+col_order <- c(which(sample_type == "Tumour"), which(sample_type == "Normal"))      # Order columns: tumour first, then normal
+heatmap_matrix <- heatmap_matrix[, col_order]
+sample_type_ordered <- sample_type[col_order]
+
+# Filter to only named genes (drop intergenic)
+named_idx      <- !grepl("^cg", top20_gene_mapping$Gene)
+heatmap_matrix <- heatmap_matrix[named_idx, ]
+row_labels     <- top20_gene_mapping$Gene[named_idx]
+
+color_ramp <- colorRampPalette(c("lightblue", "darkseagreen1", "palevioletred2"))(100)  # blue = unmethylated, green = mid, pink = methylated
+
+# Plot heatmap
+par(mar = c(6, 8, 4, 6))
+image(t(heatmap_matrix),
+      col   = color_ramp,
+      axes  = FALSE,
+      main  = "Methylation of Top CpGs by Effect Size: Tumour vs Normal",
+      xlab  = "")
+
+# Add sample type bar at bottom
+axis(1, at = seq(0, 1, length.out = 60),
+     labels = FALSE)
+
+# Colour bar for tumour/normal
+mtext(side = 1,
+      text = ifelse(sample_type_ordered == "Tumour", "|", "|"),
+      at   = seq(0, 1, length.out = 60),
+      col  = ifelse(sample_type_ordered == "Tumour", "violetred","steelblue3" ),
+      line = 0.5,
+      cex  = 1.5)
+
+# Gene name labels on y axis
+axis(2,
+     at     = seq(0, 1, length.out = nrow(heatmap_matrix)),
+     labels = rev(row_labels),
+     las    = 2,
+     cex.axis = 0.7)
+
+# Dividing line between tumour and normal
+abline(v = 28/60, col = "black", lwd = 2)
+
+# Legends
+legend("topright",
+       legend = c("Tumour", "Normal"),
+       fill   = c("violetred", "steelblue3"),
+       bty    = "n",
+       cex    = 0.8)
+
+legend("bottomright",
+       legend = c("High methylation", "Low methylation"),
+       fill   = c("palevioletred2", "lightblue"),
+       bty    = "n",
+       cex    = 0.8)
+
+
+```
+While tumour samples show consistently high methylation across all loci, some heterogeneity is observed within normal samples, suggesting that methylation at these CpGs may vary in normal lung tissue and that hypermethylation in tumour represents an amplification of existing epigenetic variation rather than a completely de novo event.
 ---
 
 # CpGs with Most Influence on PC1
@@ -1401,9 +1588,11 @@ This suggests that tumour separation along PC1 is driven by promoter-associated 
 ______________________________________________________________
 
 
+Hypo hyper bei tbx und trim methylated distriobution + plot 
+dm distribution 
+relevnte gene ploten also hypo hyper was die machen
 
-
-
+lasso regression
 
 
 
