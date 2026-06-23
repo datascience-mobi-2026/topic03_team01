@@ -3,7 +3,7 @@
 # Data loading
 ```{r}
 # Ventsislava
-setwd("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/Data_Analysis_LUSC")
+#setwd("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/Data_Analysis_LUSC")
 meth <- read.csv("LUSC_methylation_data.csv",
                    row.names = 1,
                    header = TRUE,
@@ -49,6 +49,8 @@ ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 
 # Data loading
 ```{r}
 # Author: Sarah Catherina Völmecke Segovia
+
+setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
 
 meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
 sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
@@ -1594,5 +1596,384 @@ relevnte gene ploten also hypo hyper was die machen
 
 lasso regression
 
+--------------------------------------------------------------
+
+## Proper clustering of the heatmap CpGs
+**Author: Sarah Catherina Voelmecke Segovia**  
+**Date: 23.06.2026**
+
+# Reading the GTF file
+
+```{r}
+gtf <- read.table("/Users/catherinavolmecke/Desktop/gencode.v19.annotation.gtf_withproteinids",
+                  sep = "\t",
+                  quote = "",
+                  comment.char = "#",
+                  stringsAsFactors = FALSE)
+
+colnames(gtf) <- c("chr", "source", "feature", "start", "end", 
+                    "score", "strand", "frame", "attributes")
+
+# Taking out only the gene lines
+
+gtf_genes <- gtf[gtf$feature == "gene", ]
+
+cat("Genes loaded:", nrow(gtf_genes), "\n")
+
+```
+
+This section reuses the CpGs from the differential-methylation heatmap, but performs the clustering in a separate, clean workflow. It does not reuse or overwrite the objects from the earlier PCA/subgroup-identification section.
+
+```{r proper-heatmap-clustering-setup}
+
+# Required objects from the previous differential methylation section:
+# beta_scaled, top20_dm, top20_gene_mapping
+
+required_objects <- c("beta_scaled", "top20_dm", "top20_gene_mapping")
+missing_objects <- required_objects[!vapply(required_objects, exists, logical(1))]
+if (length(missing_objects) > 0) {
+  stop("Run the differential methylation section first. Missing: ",
+       paste(missing_objects, collapse = ", "))
+}
+if (!requireNamespace("cluster", quietly = TRUE)) {
+  stop("The R package 'cluster' is required for silhouette-based cluster selection.")
+}
+
+# Use TCGA barcode sample type codes:
+# 01 = primary tumour, 11 = solid tissue normal.
+
+hm_sample_code <- substr(colnames(beta_scaled), 14, 15)
+hm_sample_type <- ifelse(hm_sample_code == "01", "Tumour",
+                         ifelse(hm_sample_code == "11", "Normal", NA))
+hm_keep_samples <- !is.na(hm_sample_type)
+hm_sample_type <- hm_sample_type[hm_keep_samples]
+hm_sample_type <- factor(hm_sample_type, levels = c("Tumour", "Normal"))
+names(hm_sample_type) <- colnames(beta_scaled)[hm_keep_samples]
+
+# Use the same top CpGs as the heatmap, but keep only CpGs present in beta_scaled.
+
+hm_cpgs <- top20_dm$CpG[top20_dm$CpG %in% rownames(beta_scaled)]
+if (length(hm_cpgs) < 2) {
+  stop("At least two heatmap CpGs are needed for clustering.")
+}
+hm_beta <- beta_scaled[hm_cpgs, hm_keep_samples, drop = FALSE]
+if (nrow(hm_beta) < 3 || ncol(hm_beta) < 3) {
+  stop("At least three CpGs and three samples are needed for silhouette-based clustering.")
+}
+
+# Add gene labels without losing CpG identity. This avoids duplicated row labels when several CpGs map to the same gene.
+
+hm_gene_lookup <- setNames(top20_gene_mapping$Gene, top20_gene_mapping$CpG)
+hm_gene_labels <- hm_gene_lookup[rownames(hm_beta)]
+hm_gene_labels[is.na(hm_gene_labels) | grepl("^cg", hm_gene_labels)] <- "Intergenic"
+hm_row_labels <- paste0(hm_gene_labels, " (", rownames(hm_beta), ")")
+cat("Heatmap CpGs used:", nrow(hm_beta), "\n")
+cat("Samples used:\n")
+print(table(hm_sample_type))
+```
+
+```{r proper-heatmap-clustering}
+
+# Cluster samples using correlation distance across the heatmap CpGs. This groups samples with similar methylation patterns rather than simply placing all tumours before all normals.
+
+hm_sample_cor <- cor(hm_beta, method = "pearson", use = "pairwise.complete.obs")
+hm_sample_dist <- as.dist(1 - hm_sample_cor)
+hm_sample_tree <- hclust(hm_sample_dist, method = "average")
+
+# Cluster CpGs using Euclidean distance on row-scaled beta values, so clustering is
+# driven by methylation pattern across samples instead of absolute beta level alone.
+
+hm_beta_scaled_rows <- t(scale(t(hm_beta)))
+hm_beta_scaled_rows[!is.finite(hm_beta_scaled_rows)] <- 0
+hm_cpg_dist <- dist(hm_beta_scaled_rows, method = "euclidean")
+hm_cpg_tree <- hclust(hm_cpg_dist, method = "complete")
+
+# Select the number of clusters by mean silhouette width. This is deliberately
+# separate from the earlier tumour-only subgroup analysis.
+
+hm_sample_candidate_k <- 2:min(6, ncol(hm_beta) - 1)
+hm_sample_silhouette <- sapply(hm_sample_candidate_k, function(k) {
+  labels_k <- cutree(hm_sample_tree, k = k)
+  mean(cluster::silhouette(labels_k, hm_sample_dist)[, "sil_width"])
+})
+
+hm_best_sample_k <- hm_sample_candidate_k[which.max(hm_sample_silhouette)]
+hm_sample_clusters <- cutree(hm_sample_tree, k = hm_best_sample_k)
+hm_cpg_candidate_k <- 2:min(6, nrow(hm_beta) - 1)
+hm_cpg_silhouette <- sapply(hm_cpg_candidate_k, function(k) {
+  labels_k <- cutree(hm_cpg_tree, k = k)
+  mean(cluster::silhouette(labels_k, hm_cpg_dist)[, "sil_width"])
+})
+
+hm_best_cpg_k <- hm_cpg_candidate_k[which.max(hm_cpg_silhouette)]
+hm_cpg_clusters <- cutree(hm_cpg_tree, k = hm_best_cpg_k)
+hm_sample_cluster_table <- data.frame(
+  Sample = names(hm_sample_clusters),
+  Sample_type = hm_sample_type[names(hm_sample_clusters)],
+  Heatmap_cluster = paste0("Heatmap sample cluster ", hm_sample_clusters),
+  row.names = NULL
+)
+
+hm_cpg_cluster_table <- data.frame(
+  CpG = names(hm_cpg_clusters),
+  Gene = hm_gene_labels[names(hm_cpg_clusters)],
+  Heatmap_CpG_cluster = paste0("Heatmap CpG cluster ", hm_cpg_clusters),
+  row.names = NULL
+)
+
+cat("Sample clusters by tissue type:\n")
+cat("Selected number of sample clusters:", hm_best_sample_k, "\n")
+print(table(hm_sample_cluster_table$Heatmap_cluster,
+            hm_sample_cluster_table$Sample_type))
+cat("\nCpG clusters:\n")
+cat("Selected number of CpG clusters:", hm_best_cpg_k, "\n")
+print(hm_cpg_cluster_table)
+```
+
+```{r proper-heatmap-clustering-plot}
+
+hm_colours <- colorRampPalette(c("lightblue", "darkseagreen1",
+                                 "palevioletred2"))(100)
+hm_sample_side_colours <- ifelse(hm_sample_type == "Tumour",
+                                 "violetred", "steelblue3")
+names(hm_sample_side_colours) <- colnames(hm_beta)
+par(mar = c(7, 10, 4, 3))
+heatmap(
+  hm_beta,
+  Rowv = as.dendrogram(hm_cpg_tree),
+  Colv = as.dendrogram(hm_sample_tree),
+  scale = "none",
+  col = hm_colours,
+  labRow = hm_row_labels,
+  labCol = FALSE,
+  ColSideColors = hm_sample_side_colours[colnames(hm_beta)],
+  margins = c(5, 10),
+  main = "Clustered methylation heatmap of top differential CpGs",
+  xlab = "Samples clustered by methylation pattern",
+  ylab = ""
+)
+legend("topright",
+       legend = c("Tumour", "Normal"),
+       fill = c("violetred", "steelblue3"),
+       bty = "n",
+       cex = 0.8)
+legend("bottomright",
+       legend = c("High methylation", "Low methylation"),
+       fill = c("palevioletred2", "lightblue"),
+       bty = "n",
+       cex = 0.8)
+```
+
+```{r proper-heatmap-clustering-results}
+# Save the cluster assignments so they can be reported or reused later.
+write.csv(hm_sample_cluster_table,
+          "heatmap_sample_clusters_clean.csv",
+          row.names = FALSE)
+write.csv(hm_cpg_cluster_table,
+          "heatmap_cpg_clusters_clean.csv",
+          row.names = FALSE)
+```
 
 
+## Further analysis of the clustered heatmap
+**Author: Sarah Catherina Voelmecke Segovia**  
+**Date: 23.06.2026**
+
+This section applies the same follow-up ideas used before - PCA, cluster composition,
+silhouette evidence, and permutation validation - directly to the clustered heatmap.
+It uses the existing `hm_` objects from the heatmap clustering section.
+
+```{r heatmap-cluster-pca-analysis}
+
+required_hm_objects <- c(
+  "hm_beta", "hm_sample_type", "hm_sample_clusters", "hm_sample_dist",
+  "hm_sample_tree", "hm_cpg_clusters", "hm_cpg_dist", "hm_sample_cluster_table"
+)
+missing_hm_objects <- required_hm_objects[
+  !vapply(required_hm_objects, exists, logical(1))
+]
+if (length(missing_hm_objects) > 0) {
+  stop("Run the proper heatmap clustering section first. Missing: ",
+       paste(missing_hm_objects, collapse = ", "))
+}
+# PCA on the heatmap CpGs only. This checks whether the heatmap-derived sample
+# clusters are visible in a lower-dimensional view.
+
+hm_pca <- prcomp(t(hm_beta), center = TRUE, scale. = FALSE)
+hm_pca_scores <- as.data.frame(hm_pca$x[, 1:2, drop = FALSE])
+hm_pca_scores$Sample <- rownames(hm_pca_scores)
+hm_pca_scores$Sample_type <- hm_sample_type[hm_pca_scores$Sample]
+hm_pca_scores$Heatmap_cluster <- factor(
+  hm_sample_clusters[hm_pca_scores$Sample],
+  labels = paste0("Heatmap sample cluster ",
+                  sort(unique(hm_sample_clusters)))
+)
+hm_pca_variance <- summary(hm_pca)$importance[2, 1:2] * 100
+hm_cluster_colours <- grDevices::hcl.colors(
+  length(levels(hm_pca_scores$Heatmap_cluster)),
+  palette = "Dark 3"
+)
+names(hm_cluster_colours) <- levels(hm_pca_scores$Heatmap_cluster)
+hm_tissue_shapes <- c(Tumour = 19, Normal = 17)
+plot(hm_pca_scores$PC1, hm_pca_scores$PC2,
+     col = hm_cluster_colours[hm_pca_scores$Heatmap_cluster],
+     pch = hm_tissue_shapes[as.character(hm_pca_scores$Sample_type)],
+     cex = 1.2,
+     xlab = paste0("PC1 (", round(hm_pca_variance[1], 1), "% variance)"),
+     ylab = paste0("PC2 (", round(hm_pca_variance[2], 1), "% variance)"),
+     main = "PCA of clustered heatmap samples")
+legend("topright",
+       legend = levels(hm_pca_scores$Heatmap_cluster),
+       col = hm_cluster_colours,
+       pch = 19,
+       bty = "n",
+       cex = 0.8)
+legend("bottomright",
+       legend = names(hm_tissue_shapes),
+       pch = hm_tissue_shapes,
+       col = "black",
+       bty = "n",
+       cex = 0.8)
+```
+
+
+```{r heatmap-cluster-composition-analysis}
+
+# Check whether heatmap sample clusters correspond to tissue type.
+
+hm_cluster_tissue_table <- table(
+  hm_sample_cluster_table$Heatmap_cluster,
+  hm_sample_cluster_table$Sample_type
+)
+hm_cluster_tissue_prop <- prop.table(hm_cluster_tissue_table, margin = 1)
+cat("Heatmap cluster composition by tissue type:\n")
+print(hm_cluster_tissue_table)
+cat("\nRow proportions:\n")
+print(round(hm_cluster_tissue_prop, 3))
+barplot(t(hm_cluster_tissue_prop),
+        beside = FALSE,
+        col = c("violetred", "steelblue3"),
+        ylim = c(0, 1),
+        ylab = "Proportion of samples",
+        main = "Tissue composition of heatmap sample clusters")
+legend("topright",
+       legend = colnames(hm_cluster_tissue_prop),
+       fill = c("violetred", "steelblue3"),
+       bty = "n")
+
+# Formal association test. Fisher's exact test is used when the table is small.
+
+if (all(dim(hm_cluster_tissue_table) >= 2)) {
+  hm_cluster_tissue_test <- fisher.test(hm_cluster_tissue_table)
+  cat("\nFisher test p-value for cluster vs tissue type:",
+      signif(hm_cluster_tissue_test$p.value, 3), "\n")
+}
+```
+
+```{r heatmap-cluster-methylation-summary}
+
+# Summarise methylation levels by heatmap sample cluster and CpG cluster.
+
+hm_long_summary <- do.call(rbind, lapply(seq_len(nrow(hm_beta)), function(i) {
+  data.frame(
+    CpG = rownames(hm_beta)[i],
+    Heatmap_CpG_cluster = paste0("Heatmap CpG cluster ",
+                                 hm_cpg_clusters[rownames(hm_beta)[i]]),
+    Sample = colnames(hm_beta),
+    Sample_type = hm_sample_type[colnames(hm_beta)],
+    Heatmap_sample_cluster = paste0("Heatmap sample cluster ",
+                                    hm_sample_clusters[colnames(hm_beta)]),
+    Beta_value = as.numeric(hm_beta[i, ]),
+    row.names = NULL
+  )
+}))
+hm_mean_by_cluster <- aggregate(
+  Beta_value ~ Heatmap_CpG_cluster + Heatmap_sample_cluster + Sample_type,
+  data = hm_long_summary,
+  FUN = mean
+)
+
+cat("Mean beta value by CpG cluster, sample cluster, and tissue type:\n")
+print(hm_mean_by_cluster)
+boxplot(Beta_value ~ Heatmap_sample_cluster,
+        data = hm_long_summary,
+        col = "lightgrey",
+        outline = FALSE,
+        las = 2,
+        main = "Methylation levels by heatmap sample cluster",
+        xlab = "",
+        ylab = "Beta value")
+boxplot(Beta_value ~ Heatmap_CpG_cluster,
+        data = hm_long_summary,
+        col = "lightgrey",
+        outline = FALSE,
+        las = 2,
+        main = "Methylation levels by heatmap CpG cluster",
+        xlab = "",
+        ylab = "Beta value")
+
+```
+
+
+```{r heatmap-cluster-silhouette-and-validation}
+
+# Visualise silhouette evidence for the selected heatmap sample clusters.
+
+hm_sample_silhouette_selected <- cluster::silhouette(
+  hm_sample_clusters,
+  hm_sample_dist
+)
+plot(hm_sample_silhouette_selected,
+     main = "Silhouette plot for heatmap sample clusters",
+     border = NA)
+cat("Mean sample silhouette width:",
+    round(mean(hm_sample_silhouette_selected[, "sil_width"]), 3), "\n")
+
+# Permutation test for the heatmap sample clusters. Each CpG is shuffled across samples, preserving CpG-level distributions while removing coordinated sample structure.
+
+set.seed(123)
+hm_n_permutations <- 200
+
+hm_null_best_silhouette <- replicate(hm_n_permutations, {
+  hm_permuted <- t(apply(hm_beta, 1, sample, replace = FALSE))
+  hm_permuted_cor <- cor(hm_permuted,
+                         method = "pearson",
+                         use = "pairwise.complete.obs")
+  hm_permuted_dist <- as.dist(1 - hm_permuted_cor)
+  hm_permuted_tree <- hclust(hm_permuted_dist, method = "average")
+  max(sapply(hm_sample_candidate_k, function(k) {
+    labels_k <- cutree(hm_permuted_tree, k = k)
+    mean(cluster::silhouette(labels_k, hm_permuted_dist)[, "sil_width"])
+  }))
+})
+hm_sample_cluster_p_value <- (
+  1 + sum(hm_null_best_silhouette >= max(hm_sample_silhouette))
+) / (hm_n_permutations + 1)
+cat("Heatmap sample clustering permutation p-value:",
+    signif(hm_sample_cluster_p_value, 3), "\n")
+if (max(hm_sample_silhouette) < 0.25 || hm_sample_cluster_p_value >= 0.05) {
+  cat("Interpretation: heatmap sample cluster evidence is weak or not statistically convincing.\n")
+} else if (max(hm_sample_silhouette) < 0.50) {
+  cat("Interpretation: heatmap sample cluster evidence is statistically supported but moderate.\n")
+} else {
+  cat("Interpretation: heatmap sample cluster evidence is strong and statistically supported.\n")
+}
+
+```
+
+```{r heatmap-cluster-analysis-results}
+
+write.csv(hm_pca_scores,
+          "heatmap_cluster_pca_scores_clean.csv",
+          row.names = FALSE)
+
+write.csv(hm_mean_by_cluster,
+          "heatmap_cluster_methylation_summary_clean.csv",
+          row.names = FALSE)
+
+```
+
+This follow-up analysis should be used to interpret the clustered heatmap: whether the
+clusters match tumour-normal status, whether the clusters are visible in PCA, whether
+the silhouette/permutation evidence supports them, and which CpG clusters show higher
+or lower methylation across the sample clusters.
