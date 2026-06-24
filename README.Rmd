@@ -4,18 +4,18 @@
 ```{r}
 # Ventsislava
 #setwd("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/Data_Analysis_LUSC")
-meth <- read.csv("LUSC_methylation_data.csv",
-                   row.names = 1,
-                   header = TRUE,
-                   check.names = TRUE)
-ano <- read.csv("CpG_annotation.csv",
-                row.names = 1,
-                header = TRUE,
-                check.names = TRUE)
-sample_sheet <- read.csv("LUSC_sample_sheet.csv",
-                         header = TRUE,
-                         stringsAsFactors = FALSE,
-                         check.names = TRUE)
+#meth <- read.csv("LUSC_methylation_data.csv",
+#                   row.names = 1,
+ #                  header = TRUE,
+  #                 check.names = TRUE)
+#ano <- read.csv("CpG_annotation.csv",
+  #              row.names = 1,
+  #              header = TRUE,
+   #             check.names = TRUE)
+#sample_sheet <- read.csv("LUSC_sample_sheet.csv",
+ #                        header = TRUE,
+  #                       stringsAsFactors = FALSE,
+   #                      check.names = TRUE)
 
 ```
 
@@ -31,7 +31,7 @@ sample_sheet <- read.csv("LUSC_sample_sheet.csv",
 #sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
 #                            row.names = 1)
 #ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
-                            row.names = 1)
+ #                           row.names = 1)
 
 ```
 
@@ -50,11 +50,11 @@ ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 
 ```{r}
 # Author: Sarah Catherina Völmecke Segovia
 
-setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
+#setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
 
-meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -1352,6 +1352,26 @@ legend("bottomright",
 ```
 While tumour samples show consistently high methylation across all loci, some heterogeneity is observed within normal samples, suggesting that methylation at these CpGs may vary in normal lung tissue and that hypermethylation in tumour represents an amplification of existing epigenetic variation rather than a completely de novo event.
 ---
+```{r}
+# Author: Narine Rani Salem
+
+# Reading the GTF file
+gtf <- read.table("C:/Users/Lenovo/Desktop/team3/gencode.v19.annotation.gtf_withproteinids",
+                  sep = "\t",
+                  quote = "",
+                  comment.char = "#",
+                  stringsAsFactors = FALSE)
+
+colnames(gtf) <- c("chr", "source", "feature", "start", "end", 
+                    "score", "strand", "frame", "attributes")
+
+# Taking out only the gene lines
+
+gtf_genes <- gtf[gtf$feature == "gene", ]
+
+
+```
+---
 
 # CpGs with Most Influence on PC1
 **Author: Ali Samet Binici**
@@ -1977,3 +1997,4 @@ This follow-up analysis should be used to interpret the clustered heatmap: wheth
 clusters match tumour-normal status, whether the clusters are visible in PCA, whether
 the silhouette/permutation evidence supports them, and which CpG clusters show higher
 or lower methylation across the sample clusters.
+
