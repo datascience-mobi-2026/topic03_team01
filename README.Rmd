@@ -2142,3 +2142,194 @@ significant CpGs are hypomethylated in tumour samples, while 3 are hypermethylat
 This suggests loss of methylation at TRIM15 in tumour tissue, which may reflect 
 disruption of gene regulation rather than silencing.
 >>>>>>> 680cbfaa8460aef7051807953703b243a87c7991
+
+
+# Author: Narine Rani Salem
+# Date: 23.06.2026
+ Summary of Differential Methylation Trends
+```{r significant-cpg-barplot}
+n_hyper <- sum(dm_sig$delta_beta > 0, na.rm = TRUE)
+n_hypo <- sum(dm_sig$delta_beta < 0, na.rm = TRUE)
+
+summary_counts <- c(Hypermethylated = n_hyper, Hypomethylated = n_hypo)
+
+max_count <- max(summary_counts, na.rm = TRUE)
+ylim_upper <- if (is.na(max_count) || max_count == 0) 10 else max_count * 1.2
+
+barplot(summary_counts,
+        main = "Significantly Differentially Methylated CpGs\n(FDR < 0.05, |Δβ| > 0.2)",
+        ylab = "Number of CpG Sites",
+        col = c("palevioletred1", "lightblue"),
+        border = "darkgray",
+        ylim = c(0, ylim_upper))
+
+text(x = c(0.7, 1.9), y = summary_counts, labels = summary_counts, pos = 3, cex = 1, font = 2)
+
+```
+It counts how many individual CpG sites met the strict cutoff criteria ($FDR < 0.05$ and $|\Delta\beta| > 0.2$).
+-Hypermethylated (Pink Bar): The number of CpG sites that gained methylation in the tumor samples compared to healthy tissue.
+-Hypomethylated (Blue Bar): The number of CpG sites that lost methylation in the tumor samples compared to healthy tissue.
+
+```{r significant-cpg-barplot}
+IGNORE!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+#  Quantify and visualize global hyper- vs hypo-methylation counts safely
+
+# 1. Count significant hypermethylated and hypomethylated sites safely (removing NAs)
+n_hyper <- sum(dm_sig$delta_beta > 0, na.rm = TRUE)
+n_hypo <- sum(dm_sig$delta_beta < 0, na.rm = TRUE)
+
+# 2. Combine into a named vector for plotting
+summary_counts <- c(Hypermethylated = n_hyper, Hypomethylated = n_hypo)
+
+# 3. Determine a safe upper limit for ylim (handles cases where max count is 0)
+max_count <- max(summary_counts, na.rm = TRUE)
+ylim_upper <- if (is.na(max_count) || max_count == 0) 10 else max_count * 1.2
+
+# 4. Generate a summary barplot
+barplot(summary_counts,
+        main = "Significantly Differentially Methylated CpGs\n(FDR < 0.05, |Δβ| > 0.2)",
+        ylab = "Number of CpG Sites",
+        col = c("palevioletred1", "lightblue"),
+        border = "darkgray",
+        ylim = c(0, ylim_upper))
+
+# 5. Add numerical labels on top of each bar for transparency
+text(x = c(0.7, 1.9), y = summary_counts, labels = summary_counts, pos = 3, cex = 1, font = 2)
+```
+
+
+
+# Target Gene CpG Methylation Profiles (TBX4 & TRIM15)
+```{r}
+# Extract CpGs and build side-by-side distribution plots for TBX4 and TRIM15 safely
+
+# 1. Isolate structural gene coordinate entries for your target features
+gtf_genes <- gtf[gtf$feature == "gene" & 
+                 (grepl('gene_name "TBX4"', gtf$attributes) | 
+                  grepl('gene_name "TRIM15"', gtf$attributes)), ]
+
+# 2. Parse a simplified index column representing cleanly matched symbols
+gtf_genes$gene_name <- ifelse(grepl('gene_name "TBX4"', gtf_genes$attributes), "TBX4", "TRIM15")
+
+# 3. Setup a clean registry matrix to bind matching statistical values
+target_cpgs_data <- data.frame(CpG = character(), Gene = character(), delta_beta = numeric())
+
+# 4. Cross-reference genomic intervals across your platform annotation ('ano') matrix
+for (i in 1:nrow(gtf_genes)) {
+  current_gene <- gtf_genes$gene_name[i]
+  
+  cpgs_in_gene <- rownames(ano)[
+    ano$Chromosome == gtf_genes$chr[i] &
+    ano$Start >= gtf_genes$start[i] &
+    ano$End <= gtf_genes$end[i]
+  ]
+  
+  if (length(cpgs_in_gene) > 0) {
+    gene_data <- dm_results[dm_results$CpG %in% cpgs_in_gene, c("CpG", "delta_beta")]
+    
+    # CRITICAL FIX: Strip out missing values to guarantee finite ylim elements
+    gene_data <- gene_data[!is.na(gene_data$delta_beta), ]
+    
+    if (nrow(gene_data) > 0) {
+      gene_data$Gene <- current_gene
+      target_cpgs_data <- rbind(target_cpgs_data, gene_data)
+    }
+  }
+}
+
+# 5. Initialize side-by-side plot layout
+par(mfrow = c(1, 2), mar = c(4, 4, 4, 2))
+
+# Subplot A: TBX4 Distribution
+tbx4_data <- target_cpgs_data[target_cpgs_data$Gene == "TBX4", ]
+if (nrow(tbx4_data) > 0) {
+  tbx4_data <- tbx4_data[order(tbx4_data$delta_beta), ] 
+  
+  # Calculate custom safe ylim bounds for directional bar charts
+  range_y <- range(tbx4_data$delta_beta)
+  if(range_y[1] == range_y[2]) range_y <- c(range_y[1] - 0.1, range_y[2] + 0.1)
+  
+  barplot(tbx4_data$delta_beta, 
+          main = paste("TBX4 (", nrow(tbx4_data), " CpGs)", sep=""),
+          ylab = "Delta Beta (Tumour - Normal)",
+          col = ifelse(tbx4_data$delta_beta > 0, "palevioletred1", "lightblue"),
+          border = NA,
+          ylim = range_y,
+          names.arg = rep("", nrow(tbx4_data)))
+  abline(h = 0, col = "black", lwd = 1)
+} else {
+  plot.new(); text(0.5, 0.5, "No finite CpGs mapped to TBX4")
+}
+
+# Subplot B: TRIM15 Distribution
+trim15_data <- target_cpgs_data[target_cpgs_data$Gene == "TRIM15", ]
+if (nrow(trim15_data) > 0) {
+  trim15_data <- trim15_data[order(trim15_data$delta_beta), ]
+  
+  range_y <- range(trim15_data$delta_beta)
+  if(range_y[1] == range_y[2]) range_y <- c(range_y[1] - 0.1, range_y[2] + 0.1)
+  
+  barplot(trim15_data$delta_beta, 
+          main = paste("TRIM15 (", nrow(trim15_data), " CpGs)", sep=""),
+          col = ifelse(trim15_data$delta_beta > 0, "palevioletred1", "lightblue"),
+          border = NA,
+          ylim = range_y,
+          names.arg = rep("", nrow(trim15_data)))
+  abline(h = 0, col = "black", lwd = 1)
+} else {
+  plot.new(); text(0.5, 0.5, "No finite CpGs mapped to TRIM15")
+}
+
+par(mfrow = c(1, 1)) # Reset canvas view parameters
+```
+# Author: Narine Rani Salem
+# Date: 24.06.2026
+
+# LASSO Regression
+# Classification & Predictive Biomarker Discovery (LASSO)
+```{r lasso-classification}
+# Fit an optimized penalized logistic regression model to classify sample status
+
+# 1. Enforce validation check and source your execution library safely
+if (!requireNamespace("glmnet", quietly = TRUE)) {
+  install.packages("glmnet")
+}
+library(glmnet)
+
+# 2. Isolate modeling input targets out of the significant pool 
+sig_cpg_names <- dm_sig$CpG
+
+# Feature Optimization Safeguard: If the pool contains >1000 features, filter down
+# to the 1000 most globally variable significant probes to safeguard memory/computation
+if (length(sig_cpg_names) > 1000) {
+  # Force R to use the standard stats::var function
+  cpg_vars <- apply(beta_scaled[sig_cpg_names, ], 1, stats::var)
+  sig_cpg_names <- names(sort(cpg_vars, decreasing = TRUE))[1:1000]
+}
+# 3. Format predictor matrix X (Transpose so Rows = Samples, Columns = CpGs)
+X_matrix <- t(beta_scaled[sig_cpg_names, ])
+
+# 4. Bind the response variable tracking clinical outcome class
+Y_vector <- factor(sample_type)
+
+# 5. Fit LASSO Penalized Logistic Regression via cross-validation folds
+set.seed(123) # Locks cross-validation grouping seeds for reproducibility
+lasso_model <- cv.glmnet(x = X_matrix, 
+                        y = Y_vector, 
+                        family = "binomial", 
+                        alpha = 1,              # alpha = 1 explicitly forces LASSO selection
+                        type.measure = "class") # Optimizes based on misclassification error
+
+# 6. Plot classification penalty tuning profile curve
+plot(lasso_model, main = "LASSO Tuning Optimization Profile")
+
+# 7. Extract the precise diagnostic features selected at optimal regularized lambda
+coefficients_extracted <- coef(lasso_model, s = "lambda.min")
+active_features <- rownames(coefficients_extracted)[which(coefficients_extracted != 0)]
+active_values <- coefficients_extracted[which(coefficients_extracted != 0)]
+
+# Organize features beautifully into a diagnostic biomarker registry output table
+lasso_coefficients_df <- data.frame(Feature = active_features, Coefficient = active_values)
+cat("\n=== CHOSEN MINIMAL SPECIFIC DIAGNOSTIC CPG BIOMARKERS ===\n")
+print(lasso_coefficients_df)
+```
