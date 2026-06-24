@@ -26,12 +26,21 @@
 ```{r}
 # Author: Ali Samet Binici
 
+<<<<<<< HEAD
 #meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
 #                           row.names = 1)
 #sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
 #                            row.names = 1)
 #ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
  #                           row.names = 1)
+=======
+meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
+                           row.names = 1)
+sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
+                            row.names = 1)
+ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
+                            row.names = 1)
+>>>>>>> 680cbfaa8460aef7051807953703b243a87c7991
 
 ```
 
@@ -1998,3 +2007,138 @@ clusters match tumour-normal status, whether the clusters are visible in PCA, wh
 the silhouette/permutation evidence supports them, and which CpG clusters show higher
 or lower methylation across the sample clusters.
 
+<<<<<<< HEAD
+=======
+# TBX4 and TRIM15 Methylation Analysis
+**Author: Ali Samet Binici**
+**Date: 24.06.2026**
+
+TBX4 and TRIM15 were identified as genes of interest through gene mapping of
+differentially methylated CpGs made by me last week. Here I visualise the methylation patterns of their significant CpGs in tumour vs normal samples, and summarise whether each
+gene shows predominantly hypo- or hypermethylation in tumour tissue.
+
+---
+
+## Extracting Significant CpGs for TBX4 and TRIM15
+
+```{r}
+# Author: Ali Samet Binici
+
+# Making sure genes of interests are defined (There was a problem earlier)
+genes_of_interest <- gtf_genes[
+  gtf_genes$gene_name %in% c("TBX4", "TRIM15"),
+  c("chr", "start", "end", "gene_name")
+]
+
+# Extracting sample groups
+sample_code_genes <- substr(colnames(beta_imputed), 14, 15)
+sample_group_genes <- ifelse(sample_code_genes == "01", "Tumour",
+                      ifelse(sample_code_genes == "11", "Normal", "Other"))
+
+# Collecting significant CpGs for each gene
+gene_cpg_list <- list()
+
+for (gene in c("TBX4", "TRIM15")) {
+  gene_info <- genes_of_interest[genes_of_interest$gene_name == gene, ]
+  
+  cpgs_in_gene <- rownames(ano)[
+    ano$Chromosome == gene_info$chr &
+    ano$Start      >= gene_info$start &
+    ano$End        <= gene_info$end
+  ]
+  
+  cpgs_sig <- cpgs_in_gene[cpgs_in_gene %in% dm_sig$CpG]
+  gene_cpg_list[[gene]] <- cpgs_sig
+  
+  cat(gene, "— significant CpGs:", length(cpgs_sig), "\n")
+}
+```
+
+---
+
+## Methylation Boxplot: Tumour vs Normal
+
+```{r}
+# Author: Ali Samet Binici
+# For each gene, plot beta values of significant CpGs in tumour vs normal.
+
+par(mfrow = c(1, 2))
+
+for (gene in c("TBX4", "TRIM15")) {
+  cpgs_sig <- gene_cpg_list[[gene]]
+  
+  # Get beta values for significant CpGs
+  beta_gene <- beta_imputed[cpgs_sig, , drop = FALSE]
+  
+  # Separate tumour and normal
+  tumour_vals <- as.vector(beta_gene[, sample_group_genes == "Tumour"])
+  normal_vals  <- as.vector(beta_gene[, sample_group_genes == "Normal"])
+  
+  # Build data frame for boxplot
+  plot_data <- data.frame(
+    Beta  = c(tumour_vals, normal_vals),
+    Group = factor(c(rep("Tumour", length(tumour_vals)),
+                     rep("Normal", length(normal_vals))),
+                   levels = c("Tumour", "Normal"))
+  )
+  
+  boxplot(Beta ~ Group,
+          data    = plot_data,
+          col     = c("palevioletred1", "steelblue"),
+          outline = FALSE,
+          main    = paste(gene, "— CpG methylation"),
+          xlab    = "",
+          ylab    = "Beta-value",
+          ylim    = c(0, 1))
+}
+
+par(mfrow = c(1, 1))
+```
+TBX4 shows markedly higher methylation in tumour samples (median beta ~0.6) 
+compared to normal samples (median beta ~0.25), indicating strong hypermethylation 
+in tumour tissue. This is consistent with epigenetic silencing of TBX4 in LUSC.
+
+TRIM15 shows the opposite pattern — tumour samples have lower methylation 
+(median beta ~0.45) than normal samples (median beta ~0.63), suggesting 
+hypomethylation in tumour tissue and a potentially different regulatory mechanism.
+---
+
+## Hypo vs Hyper Summary
+
+```{r}
+# Author: Ali Samet Binici
+# Classifying significant CpGs for each gene as hypo- or hypermethylated in tumour.
+
+par(mfrow = c(1, 2))
+
+for (gene in c("TBX4", "TRIM15")) {
+  cpgs_sig  <- gene_cpg_list[[gene]]
+  gene_dm   <- dm_sig[dm_sig$CpG %in% cpgs_sig, ]
+  
+  n_hyper <- sum(gene_dm$delta_beta > 0)
+  n_hypo  <- sum(gene_dm$delta_beta < 0)
+  
+barplot(c(Hypermethylated = n_hyper, Hypomethylated = n_hypo),
+        col  = c("palevioletred1", "steelblue"),
+        main = paste(gene, "— hypo vs hyper"),
+        ylab = "Number of significant CpGs",
+        ylim = c(0, max(n_hyper, n_hypo, 1) * 1.2),
+        names.arg = c("Hypermethylated", "Hypomethylated"))
+  
+  cat(gene, "\n")
+  cat("  Hypermethylated:", n_hyper, "\n")
+  cat("  Hypomethylated :", n_hypo,  "\n\n")
+}
+
+par(mfrow = c(1, 1))
+```
+
+TBX4 shows a completely one-directional pattern — all 21 significant CpGs are 
+hypermethylated in tumour samples, with zero hypomethylated CpGs. This strongly 
+supports epigenetic silencing of TBX4 through promoter hypermethylation in LUSC.
+
+TRIM15 shows a mixed but predominantly hypomethylated pattern — 7 out of 10 
+significant CpGs are hypomethylated in tumour samples, while 3 are hypermethylated. 
+This suggests loss of methylation at TRIM15 in tumour tissue, which may reflect 
+disruption of gene regulation rather than silencing.
+>>>>>>> 680cbfaa8460aef7051807953703b243a87c7991
