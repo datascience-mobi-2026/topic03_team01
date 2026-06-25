@@ -49,9 +49,9 @@ ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
 ```{r}
 # Author: Narine Rani Salem
 
-meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -59,11 +59,11 @@ ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 
 ```{r}
 # Author: Sarah Catherina Völmecke Segovia
 
-#setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
+setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
 
-#meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
+meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -931,6 +931,9 @@ legend("topright",
 
 ```{r}
 # Tumour-only subgroup preparation
+
+Tumour subgroup analysis was based on the 500 most variable CpG sites among tumour samples, rather than on all CpGs. This filtering step was used to focus the clustering on CpGs that can distinguish methylation heterogeneity within tumour samples.
+
 # Select only tumour samples and create a tumour-only matrix.
 tumour_columns <- tissue_group == "Tumour"
 tumour_matrix <- beta_scaled[, tumour_columns, drop = FALSE]
@@ -1075,6 +1078,341 @@ if (best_silhouette < 0.25 || subgroup_p_value >= 0.05) {
   cat("Interpretation: there is strong, statistically supported subgroup structure.\n")
 }
 ```
+
+## Additional analysis of tumour subgroups
+**Author: Sarah Catherina Voelmecke Segovia**  
+**Date: 25.06.2026**
+
+This section adds follow-up analyses to the existing tumour subgroup section.
+
+```{r tumour-subgroup-additional-checks}
+
+# Check that the tumour subgroup objects from the previous section exist.
+
+required_subgroup_objects <- c(
+  "tumour_selected", "tumour_subgroup", "tumour_distance",
+  "best_silhouette", "subgroup_p_value", "subgroup_results"
+)
+
+missing_subgroup_objects <- required_subgroup_objects[
+  !vapply(required_subgroup_objects, exists, logical(1))
+]
+
+if (length(missing_subgroup_objects) > 0) {
+  stop("Run the Clustering & Subgroup-Identification section first. Missing: ",
+       paste(missing_subgroup_objects, collapse = ", "))
+}
+
+# Make sure subgroup labels are aligned with the tumour matrix columns.
+
+tumour_subgroup_aligned <- tumour_subgroup[colnames(tumour_selected)]
+
+if (anyNA(tumour_subgroup_aligned)) {
+  stop("Some tumour samples do not have a matching tumour subgroup label.")
+}
+
+if (!exists("subgroup_colours")) {
+  subgroup_colours <- grDevices::hcl.colors(
+    length(levels(tumour_subgroup_aligned)),
+    palette = "Dark 3"
+  )
+}
+```
+
+The clustering did not force equal subgroup sizes. Instead, samples were grouped  according to similarity in methylation patterns across the selected variable CpGs. 
+This resulted in one smaller candidate subgroup of 6 tumour samples and one larger subgroup of 24 tumour samples. Because subgroup 1 contains only few samples, it should be interpreted cautiously and considered exploratory.
+
+```{r tumour-subgroup-sample-composition}
+
+# Check whether the tumour subgroups differ in available sample characteristics.This uses the existing sample_sheet object if it is available.
+
+if (exists("sample_sheet")) {
+  sample_sheet_aligned <- sample_sheet[colnames(tumour_selected), , drop = FALSE]
+
+  tumour_subgroup_annotation <- data.frame(
+    Sample = colnames(tumour_selected),
+    Subgroup = tumour_subgroup_aligned,
+    Type = sample_sheet_aligned$Type,
+    Gender = if ("Gender" %in% colnames(sample_sheet_aligned)) {
+      sample_sheet_aligned$Gender
+    } else {
+      NA
+    },
+    Race = if ("Race" %in% colnames(sample_sheet_aligned)) {
+      sample_sheet_aligned$Race
+    } else {
+      NA
+    },
+    row.names = NULL
+  )
+
+  cat("Tumour subgroup annotation summary:\n")
+  print(tumour_subgroup_annotation)
+
+  if ("Gender" %in% colnames(sample_sheet_aligned)) {
+    subgroup_gender_table <- table(
+      tumour_subgroup_annotation$Subgroup,
+      tumour_subgroup_annotation$Gender,
+      useNA = "ifany"
+    )
+    cat("\nTumour subgroup composition by gender:\n")
+    print(subgroup_gender_table)
+
+    if (all(dim(subgroup_gender_table) >= 2)) {
+      subgroup_gender_test <- fisher.test(subgroup_gender_table)
+      cat("Fisher test p-value for subgroup vs gender:",
+          signif(subgroup_gender_test$p.value, 3), "\n")
+    }
+  }
+
+  if ("Race" %in% colnames(sample_sheet_aligned)) {
+    subgroup_race_table <- table(
+      tumour_subgroup_annotation$Subgroup,
+      tumour_subgroup_annotation$Race,
+      useNA = "ifany"
+    )
+    cat("\nTumour subgroup composition by race:\n")
+    print(subgroup_race_table)
+
+    if (all(dim(subgroup_race_table) >= 2)) {
+      subgroup_race_test <- fisher.test(subgroup_race_table)
+      cat("Fisher test p-value for subgroup vs race:",
+          signif(subgroup_race_test$p.value, 3), "\n")
+    }
+  }
+} else {
+  cat("sample_sheet is not available, so clinical/sample composition was skipped.\n")
+}
+```
+
+The tumour subgroup annotation table was used as a quality-control step to check whether the methylation-derived tumour subgroups were simply explained by available sample characteristics. No clear association was observed between subgroup assignment and gender or race (Fisher's exact test p = 1 for both). However, many annotation values were missing, so this result should be interpreted cautiously. Overall, the subgroup structure does not appear to be driven by these available demographic variables.
+
+```{r tumour-subgroup-methylation-summary}
+
+# Summarise methylation levels by tumour subgroup using the selected variable CpGs.
+
+subgroup_methylation_summary <- data.frame(
+  Sample = colnames(tumour_selected),
+  Subgroup = tumour_subgroup_aligned,
+  Mean_beta = colMeans(tumour_selected, na.rm = TRUE),
+  Median_beta = apply(tumour_selected, 2, median, na.rm = TRUE),
+  row.names = NULL
+)
+
+cat("Mean and median methylation per tumour sample:\n")
+print(subgroup_methylation_summary)
+
+subgroup_methylation_group_summary <- aggregate(
+  cbind(Mean_beta, Median_beta) ~ Subgroup,
+  data = subgroup_methylation_summary,
+  FUN = mean
+)
+
+cat("\nAverage methylation summary by tumour subgroup:\n")
+print(subgroup_methylation_group_summary)
+
+boxplot(Mean_beta ~ Subgroup,
+        data = subgroup_methylation_summary,
+        col = subgroup_colours,
+        outline = FALSE,
+        las = 2,
+        main = "Mean methylation by tumour subgroup",
+        xlab = "",
+        ylab = "Mean beta value")
+```
+Across the selected variable CpGs used for tumour subgroup clustering, tumour subgroup 1 showed higher average methylation than tumour subgroup 2. This suggests that the identified subgroups differ in their methylation profiles, supporting the biological relevance of the clustering result.
+
+Biologically, the higher mean methylation in tumour subgroup 1 may indicate a more hypermethylated tumour profile, potentially reflecting stronger epigenetic repression of regulatory regions or tumour suppressor-associated CpGs. This could suggest molecular heterogeneity among tumour samples. However, because subgroup 1 contains only six samples and the silhouette analysis showed weak separation (see below), this pattern should be interpreted as exploratory rather than as evidence for a robust biological subtype.
+
+```{r tumour-subgroup-cpg-summary}
+
+# Identify selected tumour CpGs with the largest methylation differences between the data-derived tumour subgroups.
+
+if (length(levels(tumour_subgroup_aligned)) >= 2) {
+  subgroup_cpg_means <- sapply(levels(tumour_subgroup_aligned), function(group) {
+    rowMeans(tumour_selected[, tumour_subgroup_aligned == group, drop = FALSE],
+             na.rm = TRUE)
+  })
+
+  subgroup_cpg_range <- apply(subgroup_cpg_means, 1, function(x) {
+    max(x, na.rm = TRUE) - min(x, na.rm = TRUE)
+  })
+
+  subgroup_distinguishing_cpgs <- head(
+    data.frame(
+      CpG = names(sort(subgroup_cpg_range, decreasing = TRUE)),
+      Difference_between_subgroups = sort(subgroup_cpg_range, decreasing = TRUE),
+      row.names = NULL
+    ),
+    15
+  )
+
+  cat("Selected tumour CpGs with the largest methylation differences between subgroups:\n")
+  print(subgroup_distinguishing_cpgs)
+}
+```
+To further describe the methylation-based tumour subgroups, CpGs with the largest average methylation differences between the identified subgroups were extracted.The strongest subgroup-distinguishing CpGs showed beta-value differences of approximately 0.50 to 0.58, indicating substantial methylation differences between the two candidate tumour subgroups. These CpGs may help explain the separation observed in the clustering analysis, but should be interpreted as exploratory because they were derived from the same selected CpG set used for subgroup discovery.
+
+```{r tumour-subgroup-silhouette-plot}
+
+A silhouette plot was generated to evaluate how well individual tumour samples fit into the selected methylation-based subgroups. Samples with high silhouette widths are well matched to their assigned subgroup, whereas values close to zero or negative values indicate uncertain assignments. The mean silhouette width summarises the overall separation of the selected subgroup solution. In addition, the permutation p-value was reported to assess whether the observed subgroup structure was stronger than expected by chance. Together, these metrics provide a quality-control step for the tumour subgroup assignment.
+
+# Visualise silhouette values for the selected tumour subgroup solution.
+
+tumour_silhouette_selected <- cluster::silhouette(
+  as.integer(tumour_subgroup_aligned),
+  tumour_distance
+)
+
+plot(tumour_silhouette_selected,
+     main = "Silhouette plot for selected tumour subgroups",
+     border = NA)
+
+cat("Mean silhouette width:",
+    round(mean(tumour_silhouette_selected[, "sil_width"]), 3), "\n")
+cat("Permutation p-value:",
+    signif(subgroup_p_value, 3), "\n")
+```
+The silhouette analysis showed a low average silhouette width of 0.13, indicating weak separation between the two tumour subgroups. Although the clustering identified one smaller subgroup of 6 samples and one larger subgroup of 24 samples, several samples showed low or negative silhouette values, suggesting uncertain subgroup assignment. Therefore, the tumour subgroups should be interpreted cautiously as exploratory candidate subgroups rather than clearly separated molecular subtypes.
+
+```{r tumour-subgroup-additional-results-export}
+
+# Export additional subgroup results for later reporting.
+
+write.csv(subgroup_results,
+          "tumour_subgroup_sample_labels.csv",
+          row.names = FALSE)
+
+write.csv(subgroup_methylation_summary,
+          "tumour_subgroup_methylation_summary.csv",
+          row.names = FALSE)
+
+write.csv(subgroup_methylation_group_summary,
+          "tumour_subgroup_group_methylation_summary.csv",
+          row.names = FALSE)
+
+if (exists("subgroup_distinguishing_cpgs")) {
+  write.csv(subgroup_distinguishing_cpgs,
+            "tumour_subgroup_distinguishing_cpgs.csv",
+            row.names = FALSE)
+}
+
+if (exists("tumour_subgroup_annotation")) {
+  write.csv(tumour_subgroup_annotation,
+            "tumour_subgroup_sample_annotation.csv",
+            row.names = FALSE)
+}
+```
+
+## Additional validation of tumour versus normal separation
+**Author: Sarah Catherina Völmecke Segovia**
+**Date: 25.06.2026** 
+
+This section checks whether the stronger and more biologically expected separation is between tumour and normal samples rather than between tumour-only subgroups.
+
+```{r tissue-separation-silhouette-validation}
+
+# Check that the required objects from the previous clustering section exist.
+
+required_tissue_objects <- c("beta_scaled", "tissue_group")
+
+missing_tissue_objects <- required_tissue_objects[
+  !vapply(required_tissue_objects, exists, logical(1))
+]
+
+if (length(missing_tissue_objects) > 0) {
+  stop("Run the Clustering & Subgroup-Identification section first. Missing: ",
+       paste(missing_tissue_objects, collapse = ", "))
+}
+
+if (!requireNamespace("cluster", quietly = TRUE)) {
+  stop("The recommended R package 'cluster' is required.")
+}
+
+# Keep only tumour and normal samples for this validation.
+
+tissue_keep <- tissue_group %in% c("Tumour", "Normal")
+tissue_group_validation <- droplevels(tissue_group[tissue_keep])
+
+# Use the same CpGs as the tumour-vs-normal PCA if available.Otherwise, select the 500 most variable CpGs across tumour and normal samples.
+
+if (exists("pca_cpgs")) {
+  tissue_validation_cpgs <- pca_cpgs[pca_cpgs %in% rownames(beta_scaled)]
+} else {
+  tissue_probe_variance <- apply(beta_scaled[, tissue_keep, drop = FALSE],
+                                 1, var, na.rm = TRUE)
+  tissue_probe_variance <- tissue_probe_variance[is.finite(tissue_probe_variance)]
+  tissue_validation_cpgs <- names(
+    sort(tissue_probe_variance, decreasing = TRUE)
+  )[seq_len(min(500, length(tissue_probe_variance)))]
+}
+
+tissue_validation_matrix <- beta_scaled[
+  tissue_validation_cpgs,
+  tissue_keep,
+  drop = FALSE
+]
+
+# Calculate sample distances and silhouette values for the known tissue labels.
+
+tissue_distance <- as.dist(
+  1 - cor(tissue_validation_matrix,
+          method = "pearson",
+          use = "pairwise.complete.obs")
+)
+
+tissue_silhouette <- cluster::silhouette(
+  as.integer(tissue_group_validation),
+  tissue_distance
+)
+
+tissue_mean_silhouette <- mean(tissue_silhouette[, "sil_width"])
+
+plot(tissue_silhouette,
+     main = "Silhouette plot for tumour versus normal samples",
+     border = NA)
+
+cat("Tumour/normal samples used:\n")
+print(table(tissue_group_validation))
+cat("CpGs used:", nrow(tissue_validation_matrix), "\n")
+cat("Mean silhouette width for tumour vs normal:",
+    round(tissue_mean_silhouette, 3), "\n")
+```
+The silhouette analysis for tumour versus normal samples showed a moderate average silhouette width of 0.40, indicating clearer methylation-based separation than the tumour-only subgroup analysis. One tissue group showed strong separation, whereas the other showed weaker separation and included some samples with low or negative silhouette values. Overall, this suggests that the dominant methylation signal in the dataset is tissue-status separation rather than robust tumour-internal subgroup structure.
+
+The silhouette plot suggests that normal samples form a more compact and clearly separated group, while tumour samples show weaker separation and higher variability. This is biologically plausible, as tumour methylation profiles are expected to be more heterogeneous due to tumour-specific epigenetic alterations and inter-patient variability.Some samples showed negative silhouette values, indicating that their methylation profiles were more similar to the opposite tissue group than to their assigned group. This may reflect tumour heterogeneity, variable tumour purity, normal tissue contamination, field effects in adjacent normal tissue, or technical variability. Therefore, while tumour and normal samples showed moderate overall separation, individual samples were not uniformly well separated.
+
+```{r tissue-separation-permutation-validation}
+
+# Permutation test for tumour-vs-normal separation.Tissue labels are shuffled while preserving the number of tumour and normal samples.
+
+set.seed(123)
+tissue_n_permutations <- 200
+
+tissue_null_silhouette <- replicate(tissue_n_permutations, {
+  shuffled_labels <- sample(tissue_group_validation, replace = FALSE)
+  mean(cluster::silhouette(
+    as.integer(shuffled_labels),
+    tissue_distance
+  )[, "sil_width"])
+})
+
+tissue_separation_p_value <- (
+  1 + sum(tissue_null_silhouette >= tissue_mean_silhouette)
+) / (tissue_n_permutations + 1)
+
+cat("Permutation p-value for tumour vs normal separation:",
+    signif(tissue_separation_p_value, 3), "\n")
+
+if (tissue_mean_silhouette < 0.25 || tissue_separation_p_value >= 0.05) {
+  cat("Interpretation: tumour and normal samples are not strongly separated by this validation.\n")
+} else if (tissue_mean_silhouette < 0.50) {
+  cat("Interpretation: tumour and normal samples show moderate methylation-based separation.\n")
+} else {
+  cat("Interpretation: tumour and normal samples show strong methylation-based separation.\n")
+}
+```
+
 
 _____________________________________________________
 ***Author: Ventsislaava Valkova Kaneva***
@@ -2002,10 +2340,14 @@ write.csv(hm_mean_by_cluster,
 
 ```
 
-This follow-up analysis should be used to interpret the clustered heatmap: whether the
-clusters match tumour-normal status, whether the clusters are visible in PCA, whether
-the silhouette/permutation evidence supports them, and which CpG clusters show higher
-or lower methylation across the sample clusters.
+This follow-up analysis should be used to interpret the clustered heatmap: whether the clusters match tumour-normal status, whether the clusters are visible in PCA, whether
+the silhouette/permutation evidence supports them, and which CpG clusters show higher or lower methylation across the sample clusters.
+
+# Comment on Part from 23.06.2026 #
+**Author: Sarah Catherina Völmecke Segovia**
+**Date: 25.06.2026**
+
+This heatmap clustering was not very useful for subgroup discovery because it was based only on the Top 20 differentially methylated CpGs. These CpGs were pre-selected for strong tumour-normal differences, so clustering them mainly re-detects the already known tissue-status separation. The analysis is therefore circular and too limited to support robust tumour subgroup conclusions. With only 20 CpGs, the clustering is highly sensitive to individual CpGs and should be interpreted as a descriptive heatmap visualization rather than as independent evidence for biologically meaningful sample clusters.
 
 <<<<<<< HEAD
 =======
