@@ -932,7 +932,7 @@ legend("topright",
 ```{r}
 # Tumour-only subgroup preparation
 
-Tumour subgroup analysis was based on the 500 most variable CpG sites among tumour samples, rather than on all CpGs. This filtering step was used to focus the clustering on CpGs that can distinguish methylation heterogeneity within tumour samples.
+#Tumour subgroup analysis was based on the 500 most variable CpG sites among tumour samples, rather than on all CpGs. This filtering step was used to focus the clustering on CpGs that can distinguish methylation heterogeneity within tumour samples.
 
 # Select only tumour samples and create a tumour-only matrix.
 tumour_columns <- tissue_group == "Tumour"
@@ -1255,7 +1255,7 @@ To further describe the methylation-based tumour subgroups, CpGs with the larges
 
 ```{r tumour-subgroup-silhouette-plot}
 
-A silhouette plot was generated to evaluate how well individual tumour samples fit into the selected methylation-based subgroups. Samples with high silhouette widths are well matched to their assigned subgroup, whereas values close to zero or negative values indicate uncertain assignments. The mean silhouette width summarises the overall separation of the selected subgroup solution. In addition, the permutation p-value was reported to assess whether the observed subgroup structure was stronger than expected by chance. Together, these metrics provide a quality-control step for the tumour subgroup assignment.
+# A silhouette plot was generated to evaluate how well individual tumour samples fit into the selected methylation-based subgroups. Samples with high silhouette widths are well matched to their assigned subgroup, whereas values close to zero or negative values indicate uncertain assignments. The mean silhouette width summarises the overall separation of the selected subgroup solution. In addition, the permutation p-value was reported to assess whether the observed subgroup structure was stronger than expected by chance. Together, these metrics provide a quality-control step for the tumour subgroup assignment.
 
 # Visualise silhouette values for the selected tumour subgroup solution.
 
@@ -2675,3 +2675,553 @@ lasso_coefficients_df <- data.frame(Feature = active_features, Coefficient = act
 cat("\n=== CHOSEN MINIMAL SPECIFIC DIAGNOSTIC CPG BIOMARKERS ===\n")
 print(lasso_coefficients_df)
 ```
+
+# Analyzing tumour-subgroup age-gender bias
+**Author: Sarah Catherina Voelmecke Segovia**
+**Date: 26.06.2026**
+
+```{r tumour-subgroup-age-gender-bias}
+
+# Age and gender checks for tumour subgroups and subgroup CpGs
+# Author: Sarah Catherina Völmecke Segovia
+# Date: 26.06.2026
+
+required_objects <- c("tumour_selected", "tumour_subgroup", "sample_sheet")
+missing_objects <- required_objects[!vapply(required_objects, exists, logical(1))]
+if (length(missing_objects) > 0) {
+  stop("Run the tumour subgroup section first. Missing: ",
+       paste(missing_objects, collapse = ", "))
+}
+
+make_subgroup_metadata <- function(samples, subgroup_labels, sample_sheet_object) {
+  subgroup_labels <- subgroup_labels[samples]
+  sample_sheet_aligned <- sample_sheet_object[samples, , drop = FALSE]
+
+  age_years <- if ("Days.to.birth" %in% colnames(sample_sheet_aligned)) {
+    abs(as.numeric(sample_sheet_aligned$Days.to.birth)) / 365.25
+  } else if ("Days to birth" %in% colnames(sample_sheet_aligned)) {
+    abs(as.numeric(sample_sheet_aligned[["Days to birth"]])) / 365.25
+  } else {
+    rep(NA_real_, length(samples))
+  }
+
+  gender <- if ("Gender" %in% colnames(sample_sheet_aligned)) {
+    sample_sheet_aligned$Gender
+  } else {
+    rep(NA_character_, length(samples))
+  }
+
+  data.frame(
+    Sample = samples,
+    Subgroup = subgroup_labels,
+    Age_years = age_years,
+    Gender = factor(gender),
+    row.names = samples
+  )
+}
+
+test_subgroup_bias <- function(metadata) {
+  cat("\n=== SUBGROUP AGE BIAS ===\n")
+  age_data <- metadata[!is.na(metadata$Age_years) & !is.na(metadata$Subgroup), ]
+
+  if (nrow(age_data) > 0 && length(unique(age_data$Subgroup)) > 1) {
+    print(aggregate(Age_years ~ Subgroup, data = age_data, summary))
+    print(kruskal.test(Age_years ~ Subgroup, data = age_data))
+  } else {
+    cat("Age bias test skipped because age or subgroup data are insufficient.\n")
+  }
+
+  cat("\n=== SUBGROUP GENDER BIAS ===\n")
+  gender_data <- metadata[!is.na(metadata$Gender) & !is.na(metadata$Subgroup), ]
+
+  if (nrow(gender_data) > 0 && length(unique(gender_data$Subgroup)) > 1) {
+    gender_table <- table(gender_data$Subgroup, gender_data$Gender, useNA = "ifany")
+    print(gender_table)
+
+    if (all(dim(gender_table) >= 2)) {
+      print(fisher.test(gender_table))
+    } else {
+      cat("Fisher test skipped because only one gender category is present.\n")
+    }
+  } else {
+    cat("Gender bias test skipped because gender or subgroup data are insufficient.\n")
+  }
+}
+
+run_cpg_covariate_tests <- function(beta_matrix, metadata, cpg_set_name) {
+  common_samples <- intersect(colnames(beta_matrix), metadata$Sample)
+  beta_matrix <- beta_matrix[, common_samples, drop = FALSE]
+  metadata <- metadata[common_samples, , drop = FALSE]
+
+  test_one_cpg <- function(cpg) {
+    values <- as.numeric(beta_matrix[cpg, ])
+    cpg_data <- data.frame(
+      Beta = values,
+      Age_years = metadata$Age_years,
+      Gender = metadata$Gender
+    )
+
+    age_data <- cpg_data[is.finite(cpg_data$Beta) & is.finite(cpg_data$Age_years), ]
+    gender_data <- cpg_data[is.finite(cpg_data$Beta) & !is.na(cpg_data$Gender), ]
+
+    age_p <- if (nrow(age_data) >= 5) {
+      summary(lm(Beta ~ Age_years, data = age_data))$coefficients["Age_years", "Pr(>|t|)"]
+    } else {
+      NA_real_
+    }
+
+    age_effect <- if (nrow(age_data) >= 5) {
+      coef(lm(Beta ~ Age_years, data = age_data))["Age_years"]
+    } else {
+      NA_real_
+    }
+
+    gender_p <- if (nrow(gender_data) >= 5 && length(unique(gender_data$Gender)) > 1) {
+      summary(lm(Beta ~ Gender, data = gender_data))$coefficients[2, "Pr(>|t|)"]
+    } else {
+      NA_real_
+    }
+
+    gender_effect <- if (nrow(gender_data) >= 5 && length(unique(gender_data$Gender)) > 1) {
+      coef(lm(Beta ~ Gender, data = gender_data))[2]
+    } else {
+      NA_real_
+    }
+
+    data.frame(
+      CpG = cpg,
+      Age_effect_per_year = age_effect,
+      Age_p_value = age_p,
+      Gender_effect = gender_effect,
+      Gender_p_value = gender_p
+    )
+  }
+
+  results <- do.call(rbind, lapply(rownames(beta_matrix), test_one_cpg))
+  results$Age_FDR <- p.adjust(results$Age_p_value, method = "BH")
+  results$Gender_FDR <- p.adjust(results$Gender_p_value, method = "BH")
+
+  cat("\n===", cpg_set_name, ": AGE-ASSOCIATED CpGs ===\n")
+  print(head(results[order(results$Age_p_value), ], 20))
+
+  cat("\nSignificant age-associated CpGs, FDR < 0.05:",
+      sum(results$Age_FDR < 0.05, na.rm = TRUE), "\n")
+
+  cat("\n===", cpg_set_name, ": GENDER-ASSOCIATED CpGs ===\n")
+  print(head(results[order(results$Gender_p_value), ], 20))
+
+  cat("\nSignificant gender-associated CpGs, FDR < 0.05:",
+      sum(results$Gender_FDR < 0.05, na.rm = TRUE), "\n")
+
+  results
+}
+
+subgroup_metadata <- make_subgroup_metadata(
+  samples = colnames(tumour_selected),
+  subgroup_labels = tumour_subgroup,
+  sample_sheet_object = sample_sheet
+)
+
+test_subgroup_bias(subgroup_metadata)
+
+subgroup_500_beta <- tumour_selected
+
+top20_cpgs <- names(sort(
+  apply(tumour_selected, 1, var, na.rm = TRUE),
+  decreasing = TRUE
+))[1:min(20, nrow(tumour_selected))]
+
+subgroup_top20_beta <- tumour_selected[top20_cpgs, , drop = FALSE]
+
+age_gender_results_500 <- run_cpg_covariate_tests(
+  beta_matrix = subgroup_500_beta,
+  metadata = subgroup_metadata,
+  cpg_set_name = "All 500 tumour subgroup CpGs"
+)
+
+age_gender_results_top20 <- run_cpg_covariate_tests(
+  beta_matrix = subgroup_top20_beta,
+  metadata = subgroup_metadata,
+  cpg_set_name = "Top 20 most variable tumour subgroup CpGs"
+)
+
+write.csv(age_gender_results_500,
+          "age_gender_results_500_subgroup_cpgs.csv",
+          row.names = FALSE)
+
+write.csv(age_gender_results_top20,
+          "age_gender_results_top20_subgroup_cpgs.csv",
+          row.names = FALSE)
+```
+
+To evaluate whether the methylation-derived tumour subgroups were biased by patient age, age distributions were compared between subgroups using a Kruskal-Wallis test. This non-parametric test was chosen because subgroup sizes were limited and normality of age distributions could not be assumed. The analysis tested whether age differed systematically between tumour subgroups.
+
+To assess whether tumour subgroup assignment was associated with gender, a contingency table of subgroup membership and gender was analysed using Fisher’s exact test. Fisher’s exact test was selected because subgroup sizes were small and expected cell counts may be low. This tested whether the observed gender distribution differed between tumour subgroups.
+
+For each selected subgroup CpG, age-associated methylation differences were assessed using a linear regression model with methylation beta value as the response and patient age as the predictor. The estimated regression coefficient represents the change in methylation beta value per year of age.
+
+Gender-associated methylation differences were tested using linear regression models with methylation beta value as the response and gender as the predictor. The gender coefficient represents the estimated methylation difference between gender groups.
+
+Because multiple CpGs were tested, p-values were adjusted using the Benjamini-Hochberg false discovery rate procedure. CpGs with FDR < 0.05 were considered statistically significant.
+
+Because the tumour subgroups were defined using the 500 most variable tumour CpGs, the primary confounder analysis was performed on all 500 CpGs. The Top 20 CpGs were additionally examined as a compact visualization-focused subset. Neither analysis identified significant age- or gender-associated CpGs after FDR correction, suggesting that subgroup-defining methylation patterns are not primarily driven by these covariates.
+
+```{r}
+
+# Further Analysis on Subgroup level age bias - Statistical age-bias test backup
+# Author: Sarah Catherina Völmecke Segovia
+# Date: 26.06.2026
+
+boxplot(Age_years ~ Subgroup,
+        data = subgroup_metadata,
+        col = subgroup_colours,
+        outline = FALSE,
+        las = 2,
+        main = "Age distribution by tumour subgroup",
+        xlab = "",
+        ylab = "Age at diagnosis (years)")
+
+stripchart(Age_years ~ Subgroup,
+           data = subgroup_metadata,
+           vertical = TRUE,
+           method = "jitter",
+           pch = 19,
+           col = "black",
+           add = TRUE)
+```
+Age distributions were visualized across the methylation-derived tumour subgroups using boxplots with individual sample points. Subgroup 2 showed a slightly higher median age and a broader age range than subgroup 1; however, the distributions overlapped substantially. Together with the statistical age-bias test, this suggests that subgroup assignment is unlikely to be primarily explained by patient age.
+
+```{r}
+# Visualization: Gender composition by tomour subgroup
+# Author: Sarah Catherina Völmecke Segovia
+# Dathe: 26.06.2026
+
+gender_table <- table(subgroup_metadata$Subgroup, subgroup_metadata$Gender)
+gender_prop <- prop.table(gender_table, margin = 1)
+
+barplot(t(gender_prop),
+        beside = FALSE,
+        col = c("lightblue", "palevioletred1", "grey80"),
+        ylim = c(0, 1),
+        ylab = "Proportion of samples",
+        main = "Gender composition by tumour subgroup",
+        las = 2)
+legend("topright",
+       legend = colnames(gender_prop),
+       fill = c("lightblue", "palevioletred1", "grey80"),
+       bty = "n")
+
+```
+Gender composition was visualized across the methylation-derived tumour subgroups using a proportional stacked barplot. Both tumour subgroups were predominantly composed of male samples. Subgroup 1 contained only male samples, whereas subgroup 2 included a small proportion of female samples. Together with Fisher’s exact test, this suggests that subgroup assignment is not clearly driven by gender, although interpretation is limited by the low number of female tumour samples.
+
+The tumour samples in this cohort were predominantly male, reflecting the male-biased composition often observed in LUSC datasets. However, this gender imbalance did not appear to drive subgroup formation, since both methylation-derived tumour subgroups were largely male and showed no clear gender-specific separation.
+
+------------------------------------------------------------------------------------------
+# Tumor-Subgroup T-test
+**Author: Sarah Catherina Völmecke Segovia**
+**Date: 26.06.2026**
+
+In contrast to the previous CpG-wise tumour-versus-normal t-test, this analysis was restricted to tumour samples only and compared methylation between the methylation-derived tumour subgroups. Therefore, it was used to investigate intra-tumour heterogeneity rather than tumour-normal differences.
+
+We performed CpG-wise Welch two-sample t-tests to determine which of the subgroup-defining CpG sites showed statistically significant methylation differences between subgroup 1 and subgroup 2. This analysis was performed to characterize the molecular differences underlying the subgroup separation, rather than only describing the clustering structure visually. Because the tumour subgroups were unequal in size, Welch’s t-test was used, as it does not assume equal variances between groups. For each CpG, the mean methylation beta value was calculated separately for both subgroups, and the difference in mean beta value was reported as delta beta. P-values were adjusted using the Benjamini-Hochberg false discovery rate procedure to account for multiple testing. CpGs with FDR < 0.05 were considered statistically significant, and an additional threshold of |delta beta| > 0.2 was used to highlight CpGs with biologically meaningful methylation differences.
+
+```{r tumour-subgroup-t-tests, warning=FALSE, message=FALSE}
+
+# Author: Sarah Catherina Völmecke Segovia
+# Dathe: 26.06.2026
+
+# CpG-wise Welch t-tests comparing methylation between tumour subgroups. This analysis asks whether the CpGs used for subgroup discovery differbsignificantly in methylation between subgroup 1 and subgroup 2
+
+# Checking that the objects created in the tumour subgroup section exist
+# tumour_selected contains the selected subgroup CpGs for tumour samples
+# tumour_subgroup contains the subgroup label for each tumour sample
+
+required_objects <- c("tumour_selected", "tumour_subgroup")
+missing_objects <- required_objects[!vapply(required_objects, exists, logical(1))]
+
+if (length(missing_objects) > 0) {
+  stop("Run the tumour subgroup section first. Missing: ",
+       paste(missing_objects, collapse = ", "))
+}
+
+# This helper function aligns subgroup labels with the sample orderbin the methylation matrix. This is important because each methylation column must be matched to the correct subgroup label
+
+get_aligned_subgroups <- function(samples, subgroup_labels) {
+  if (is.null(names(subgroup_labels))) {
+    if (length(subgroup_labels) != length(samples)) {
+      stop("tumour_subgroup has no names and does not match the number of tumour samples.")
+    }
+    names(subgroup_labels) <- samples
+  }
+
+  subgroup_aligned <- subgroup_labels[samples]
+
+  if (anyNA(subgroup_aligned)) {
+    stop("Some tumour samples do not have matching subgroup labels.")
+  }
+
+  factor(subgroup_aligned)
+}
+
+# This function performs one Welch t-test per CpG. For every CpG, methylation beta values are split into subgroup 1 and subgroup 2, then tested for a difference in mean methylation
+
+run_subgroup_t_tests <- function(beta_matrix, subgroup_labels, label) {
+  samples <- colnames(beta_matrix)
+  subgroup_aligned <- get_aligned_subgroups(samples, subgroup_labels)
+
+  # The current analysis is designed for exactly two tumour subgroups. If more than two subgroups exist, a different test such as ANOVA or Kruskal-Wallis would be more appropriate
+  
+  if (length(levels(subgroup_aligned)) != 2) {
+    stop("This t-test chunk expects exactly two tumour subgroups.")
+  }
+
+  group_1 <- levels(subgroup_aligned)[1]
+  group_2 <- levels(subgroup_aligned)[2]
+
+  # This inner function runs the t-test for one CpG and returns the result
+  
+  test_one_cpg <- function(cpg) {
+    values <- as.numeric(beta_matrix[cpg, ])
+
+    group1_values <- values[subgroup_aligned == group_1]
+    group2_values <- values[subgroup_aligned == group_2]
+
+    # Welch t-test is used by default in R's t.test().bIt does not assume equal variances and is suitable for unequal subgroup sizes
+    
+    test_result <- tryCatch(
+      t.test(group1_values, group2_values),
+      error = function(e) NULL
+    )
+
+    # If the test cannot be calculated for a CpG, keep the mean values but store the p-value as NA
+    
+    if (is.null(test_result)) {
+      return(data.frame(
+        CpG = cpg,
+        Mean_group_1 = mean(group1_values, na.rm = TRUE),
+        Mean_group_2 = mean(group2_values, na.rm = TRUE),
+        Delta_beta_group2_minus_group1 = mean(group2_values, na.rm = TRUE) -
+          mean(group1_values, na.rm = TRUE),
+        p_value = NA_real_
+      ))
+    }
+
+    # Delta beta shows the direction and size of the methylation difference. Positive delta beta means subgroup 2 has higher methylation than subgroup 1. Negative delta beta means subgroup 2 has lower methylation than subgroup 1.
+    
+    data.frame(
+      CpG = cpg,
+      Mean_group_1 = mean(group1_values, na.rm = TRUE),
+      Mean_group_2 = mean(group2_values, na.rm = TRUE),
+      Delta_beta_group2_minus_group1 = mean(group2_values, na.rm = TRUE) -
+        mean(group1_values, na.rm = TRUE),
+      p_value = test_result$p.value
+    )
+  }
+
+  # Apply the CpG-wise t-test to every CpG in the input matrix.
+  
+  results <- do.call(rbind, lapply(rownames(beta_matrix), test_one_cpg))
+
+  # Adjust p-values for multiple testing using Benjamini-Hochberg FDR correction. This is necessary because many CpGs are tested at the same time.
+  
+  results$FDR <- p.adjust(results$p_value, method = "BH")
+
+  # Sort results so that the strongest nominal subgroup differences appear first
+  
+  results <- results[order(results$p_value), ]
+
+  # Print a short summary of the analysis
+  
+  cat("\n===", label, "===\n")
+  cat("Subgroup sizes:\n")
+  print(table(subgroup_aligned))
+
+  cat("\nTop CpGs by subgroup t-test p-value:\n")
+  print(head(results, 20))
+
+  cat("\nSignificant CpGs, FDR < 0.05:",
+      sum(results$FDR < 0.05, na.rm = TRUE), "\n")
+
+  # This additional threshold combines statistical significance with biological size.|delta beta| > 0.2 is commonly used to highlight stronger methylation differences.
+  
+  cat("Significant CpGs, FDR < 0.05 and |delta beta| > 0.2:",
+      sum(results$FDR < 0.05 &
+            abs(results$Delta_beta_group2_minus_group1) > 0.2,
+          na.rm = TRUE), "\n")
+
+  results
+}
+
+# Primary analysis:run Welch t-tests for all 500 CpGs used to define the tumour subgroups.
+
+subgroup_500_ttest_results <- run_subgroup_t_tests(
+  beta_matrix = tumour_selected,
+  subgroup_labels = tumour_subgroup,
+  label = "Welch t-tests for all 500 tumour subgroup CpGs"
+)
+
+# Secondary compact analysis: select the Top 20 most variable CpGs from the same 500 subgroup CpGs. This smaller subset is useful for concise reporting and visualization.
+
+top20_cpgs <- names(sort(
+  apply(tumour_selected, 1, var, na.rm = TRUE),
+  decreasing = TRUE
+))[seq_len(min(20, nrow(tumour_selected)))]
+
+# Run the same subgroup t-test analysis only for the Top 20 CpGs.
+
+subgroup_top20_ttest_results <- run_subgroup_t_tests(
+  beta_matrix = tumour_selected[top20_cpgs, , drop = FALSE],
+  subgroup_labels = tumour_subgroup,
+  label = "Welch t-tests for Top 20 tumour subgroup CpGs"
+)
+
+# Save full result tables so they can be inspected, reported, or reused later.
+
+write.csv(
+  subgroup_500_ttest_results,
+  "subgroup_ttest_results_500_cpgs.csv",
+  row.names = FALSE
+)
+
+write.csv(
+  subgroup_top20_ttest_results,
+  "subgroup_ttest_results_top20_cpgs.csv",
+  row.names = FALSE
+)
+```
+Among all 500 subgroup-defining CpGs, 85 CpGs were significantly different between the subgroups after FDR correction, and 84 also showed a biologically relevant methylation difference of |delta beta| > 0.2. Most of the strongest CpGs showed negative delta beta values, indicating higher methylation in subgroup 1 compared with subgroup 2. In the Top 20 most variable CpGs, only cg16876647 remained significant after FDR correction, suggesting that this CpG is one of the strongest individual markers of subgroup separation.
+
+Because the same CpGs were used for subgroup discovery, this analysis should be interpreted as a characterization of subgroup-driving methylation differences rather than independent validation.
+
+```{r subgroup-ttest-visualisation, warning=FALSE, message=FALSE}
+
+# Visualisation of subgroup t-test results
+# Author: Sarah Catherina Völmecke Segovia
+# Dathe: 26.06.2026
+
+# Volcano-style plot for all 500 subgroup CpGs
+
+volcano_data <- subgroup_500_ttest_results
+volcano_data$Significant <- volcano_data$FDR < 0.05 &
+  abs(volcano_data$Delta_beta_group2_minus_group1) > 0.2
+
+plot(volcano_data$Delta_beta_group2_minus_group1,
+     -log10(volcano_data$p_value),
+     pch = 19,
+     col = ifelse(volcano_data$Significant, "palevioletred1", "grey70"),
+     xlab = "Delta beta (subgroup 2 - subgroup 1)",
+     ylab = "-log10(p-value)",
+     main = "Subgroup-associated methylation differences")
+
+abline(v = c(-0.2, 0.2), col = "grey40", lty = 2)
+abline(h = -log10(0.05), col = "grey40", lty = 2)
+abline(v = 0, col = "black", lty = 2)
+
+top_labels <- head(volcano_data$CpG[order(volcano_data$p_value)], 5)
+text(volcano_data$Delta_beta_group2_minus_group1[
+       volcano_data$CpG %in% top_labels],
+     -log10(volcano_data$p_value[
+       volcano_data$CpG %in% top_labels]),
+     labels = volcano_data$CpG[volcano_data$CpG %in% top_labels],
+     pos = 3,
+     cex = 0.7)
+
+legend("topright",
+       legend = c("FDR < 0.05 and |delta beta| > 0.2", "Not significant"),
+       col = c("palevioletred1", "grey70"),
+       pch = 19,
+       bty = "n",
+       cex = 0.8)
+
+
+# Boxplot for the strongest subgroup-associated CpG
+top_cpg <- subgroup_500_ttest_results$CpG[1]
+
+samples <- colnames(tumour_selected)
+subgroup_aligned <- tumour_subgroup[samples]
+
+boxplot(as.numeric(tumour_selected[top_cpg, ]) ~ subgroup_aligned,
+        col = c("#D95F8D", "#1FA187"),
+        outline = FALSE,
+        main = paste0("Methylation of ", top_cpg),
+        xlab = "",
+        ylab = "Methylation beta value")
+
+stripchart(as.numeric(tumour_selected[top_cpg, ]) ~ subgroup_aligned,
+           vertical = TRUE,
+           method = "jitter",
+           pch = 19,
+           col = "black",
+           add = TRUE)
+
+mtext(
+  paste0("Delta beta = ",
+         round(subgroup_500_ttest_results$Delta_beta_group2_minus_group1[1], 3),
+         ", FDR = ",
+         signif(subgroup_500_ttest_results$FDR[1], 3)),
+  side = 3,
+  line = 0.3,
+  cex = 0.8
+)
+```
+Interpretation Volcano Plot: The volcano-style plot visualizes CpG-wise methylation differences between the two tumour subgroups. Most significant CpGs were located on the negative delta beta side, indicating higher methylation in subgroup 1 compared with subgroup 2. In total, several CpGs showed both statistical significance and biologically relevant effect sizes, supporting the presence of distinct methylation patterns between the tumour subgroups. The strongest subgroup-associated CpGs included cg23192683, cg16876647, and cg19963025. Since these CpGs were also used for subgroup discovery, this analysis should be interpreted as a characterization of subgroup-driving methylation differences rather than independent validation.
+
+Interpretation Boxplot: Methylation beta values of the strongest subgroup-associated CpG, cg23192683, across the two tumour subgroups. Subgroup 1 showed consistently higher methylation than subgroup 2, with a large methylation difference (delta beta = -0.52) and significant FDR-adjusted p-value (FDR = 3.8e-08). This CpG therefore represents one of the strongest individual methylation differences contributing to subgroup separation.
+
+
+
+Optional heatmap for the significant CpGs:
+
+```{r subgroup-ttest-heatmap, warning=FALSE, message=FALSE}
+
+# Heatmap of significant subgroup-associated CpGs
+# Author: Sarah Catherina Völmecke Segovia
+# Dathe: 26.06.2026
+
+sig_cpgs <- subgroup_500_ttest_results$CpG[
+  subgroup_500_ttest_results$FDR < 0.05 &
+    abs(subgroup_500_ttest_results$Delta_beta_group2_minus_group1) > 0.2
+]
+
+sig_cpgs <- head(sig_cpgs, 50)
+
+heatmap_matrix <- tumour_selected[sig_cpgs, , drop = FALSE]
+
+samples <- colnames(heatmap_matrix)
+subgroup_aligned <- tumour_subgroup[samples]
+
+sample_order <- order(subgroup_aligned)
+heatmap_matrix <- heatmap_matrix[, sample_order, drop = FALSE]
+subgroup_aligned <- subgroup_aligned[sample_order]
+
+heatmap_colours <- colorRampPalette(c("lightblue", "white", "palevioletred1"))(100)
+
+sample_side_colours <- ifelse(
+  subgroup_aligned == levels(factor(subgroup_aligned))[1],
+  "#D95F8D",
+  "#1FA187"
+)
+
+heatmap(
+  heatmap_matrix,
+  scale = "row",
+  Colv = NA,
+  col = heatmap_colours,
+  labRow = FALSE,
+  labCol = FALSE,
+  ColSideColors = sample_side_colours,
+  margins = c(5, 5),
+  main = "Top subgroup-associated CpGs"
+)
+
+legend("topright",
+       legend = levels(factor(subgroup_aligned)),
+       fill = c("#D95F8D", "#1FA187"),
+       bty = "n",
+       cex = 0.8)
+```
+Heatmap of the top subgroup-associated CpGs identified by Welch t-tests. Tumour subgroup 1 shows consistently higher methylation across many CpGs, whereas tumour subgroup 2 shows lower and more heterogeneous methylation patterns. This is consistent with the negative delta beta values observed in the Welch t-test analysis and supports distinct methylation profiles between the two tumour subgroups.
+
+In the heatmap and boxplot, subgroup 1 shows a relatively consistent pattern: many subgroup-associated CpGs are highly methylated across almost all subgroup 1 samples. Subgroup 2, in contrast, is generally lower methylated, but not uniformly so. Some subgroup 2 samples show stronger methylation at certain CpGs, while others show much lower methylation. This creates a more mixed color pattern in the heatmap and a wider spread in the boxplot.
+A likely explanation is that subgroup 2 is the larger and more diverse tumour group. It contains 24 samples, compared with only 6 samples in subgroup 1. With more samples, there is more opportunity to capture biological variability, including differences in tumour purity, smoking-related epigenetic changes, molecular subtype, clinical background, or additional tumour-specific methylation programs.
+
