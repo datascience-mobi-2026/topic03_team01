@@ -33,14 +33,14 @@
 #                            row.names = 1)
 #ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
  #                           row.names = 1)
-=======
-meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
+#=======
+#meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
                            row.names = 1)
-sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
+#sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
                             row.names = 1)
-ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
+#ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
                             row.names = 1)
->>>>>>> 680cbfaa8460aef7051807953703b243a87c7991
+#>>>>>>> 680cbfaa8460aef7051807953703b243a87c7991
 
 ```
 
@@ -49,9 +49,9 @@ ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
 ```{r}
 # Author: Narine Rani Salem
 
-#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -59,11 +59,11 @@ ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
 ```{r}
 # Author: Sarah Catherina Völmecke Segovia
 
-setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
+#setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
 
-meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -2675,6 +2675,372 @@ lasso_coefficients_df <- data.frame(Feature = active_features, Coefficient = act
 cat("\n=== CHOSEN MINIMAL SPECIFIC DIAGNOSTIC CPG BIOMARKERS ===\n")
 print(lasso_coefficients_df)
 ```
+The LASSO model shows that the error decreases when useful CpGs are included. After a certain point, adding more CpGs does not improve the model much. Therefore, a smaller number of CpGs is enough to distinguish tumour from normal samples.
+
+
+# Author: Narine Rani Salem
+# Date: 28.06.2026
+
+# Logistic Regression
+# x-axis = beta value
+# y-axis = probability of being tumour
+
+```{r}
+# Prepare tumour / normal labels
+sample_type_logistic <- sample_type
+
+if (is.null(names(sample_type_logistic))) {
+  names(sample_type_logistic) <- colnames(beta_scaled)
+}
+
+sample_type_logistic <- sample_type_logistic[colnames(beta_scaled)]
+
+tissue_label <- ifelse(sample_type_logistic %in% c("Tumour", "Tumor", "Primary solid Tumor"),
+                       "Tumour",
+                       ifelse(sample_type_logistic %in% c("Normal", "Solid Tissue Normal"),
+                              "Normal", NA))
+
+keep_samples <- !is.na(tissue_label)
+
+beta_logistic <- beta_scaled[, keep_samples, drop = FALSE]
+tissue_label <- tissue_label[keep_samples]
+
+y_binary <- ifelse(tissue_label == "Tumour", 1, 0)
+
+cat("Samples used:\n")
+print(table(tissue_label))
+```
+
+```{r}
+# Select CpGs for the simple model
+# First I'll use the LASSO-selected CpGs.
+
+candidate_cpgs <- setdiff(lasso_coefficients_df$Feature, "(Intercept)")
+candidate_cpgs <- candidate_cpgs[candidate_cpgs %in% rownames(beta_logistic)]
+
+if (length(candidate_cpgs) < 2) {
+  candidate_cpgs <- dm_sig$CpG[dm_sig$CpG %in% rownames(beta_logistic)]
+  
+  candidate_cpgs <- candidate_cpgs[
+    order(abs(dm_sig$delta_beta[match(candidate_cpgs, dm_sig$CpG)]),
+          decreasing = TRUE)
+  ]
+  
+  candidate_cpgs <- head(candidate_cpgs, 200)
+}
+
+cat("Candidate CpGs tested:", length(candidate_cpgs), "\n")
+```
+
+```{r}
+# R-squared filter
+# This chooses one CpG for the simple S-curve plot.
+
+r2_values <- sapply(candidate_cpgs, function(cpg) {
+  
+  temp_df <- data.frame(
+    tumour_binary = y_binary,
+    beta_value = as.numeric(beta_logistic[cpg, ])
+  )
+  
+  temp_df <- temp_df[complete.cases(temp_df), ]
+  
+  if (length(unique(temp_df$beta_value)) < 2) {
+    return(NA)
+  }
+  
+  summary(lm(tumour_binary ~ beta_value, data = temp_df))$r.squared
+})
+
+r2_values <- sort(r2_values, decreasing = TRUE, na.last = NA)
+
+best_cpg <- names(r2_values)[1]
+
+cat("\nBest CpG selected by R-squared filter:\n")
+cat("CpG:", best_cpg, "\n")
+cat("R-squared:", round(r2_values[1], 4), "\n")
+```
+
+```{r}
+# Build dataframe for simple logistic regression
+logistic_df <- data.frame(
+  beta_value = as.numeric(beta_logistic[best_cpg, ]),
+  tumour_binary = y_binary,
+  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+
+logistic_df <- logistic_df[complete.cases(logistic_df), ]
+
+# Fit logistic regression model
+simple_logistic_model <- glm(
+  tumour_binary ~ beta_value,
+  data = logistic_df,
+  family = binomial
+)
+
+cat("\nSimple logistic regression summary:\n")
+print(summary(simple_logistic_model))
+
+# Predict tumour probability
+logistic_df$predicted_probability <- predict(
+  simple_logistic_model,
+  type = "response"
+)
+
+logistic_df$predicted_class <- ifelse(
+  logistic_df$predicted_probability >= 0.5,
+  "Tumour",
+  "Normal"
+)
+
+cat("\nConfusion matrix:\n")
+print(table(Predicted = logistic_df$predicted_class,
+            Actual = logistic_df$Tissue))
+
+cat("\nAccuracy:",
+    round(mean(logistic_df$predicted_class == logistic_df$Tissue), 3),
+    "\n")
+
+# Create smooth S-curve
+beta_grid <- data.frame(
+  beta_value = seq(min(logistic_df$beta_value),
+                   max(logistic_df$beta_value),
+                   length.out = 200)
+)
+
+beta_grid$tumour_probability <- predict(
+  simple_logistic_model,
+  newdata = beta_grid,
+  type = "response"
+)
+```
+
+```{r}
+# Plot logistic regression S-curve
+plot(logistic_df$beta_value,
+     jitter(logistic_df$tumour_binary, amount = 0.03),
+     pch = 19,
+     col = ifelse(logistic_df$Tissue == "Tumour",
+                  "palevioletred2",
+                  "steelblue3"),
+     xlab = paste("Beta value at", best_cpg),
+     ylab = "Probability of being Tumour",
+     main = "Simple Logistic Regression",
+     ylim = c(-0.05, 1.05))
+
+lines(beta_grid$beta_value,
+      beta_grid$tumour_probability,
+      lwd = 3,
+      col = "black")
+
+legend("topleft",
+       legend = c("Tumour samples", "Normal samples", "Logistic regression curve"),
+       col = c("palevioletred2", "steelblue3", "black"),
+       pch = c(19, 19, NA),
+       lty = c(NA, NA, 1),
+       lwd = c(NA, NA, 3),
+       bty = "n")
+```
+This plot shows that the beta value of cg17508991 alone can strongly distinguish between tumour and normal samples. 
+At low beta values, the predicted probability of being tumour is close to 0, whereas higher beta values lead to a predicted probability close to 1.
+
+# Author: Narine Rani Salem
+# Small Logistic Regression with 3 CpGs
+# Plot for logistic regression model with 3 CpGs
+# x-axis = logistic regression score from the three CpGs
+# y-axis = predicted probability of being tumour
+
+```{r}
+top3_cpgs <- head(names(r2_values), 3)
+
+cat("Top 3 CpGs used:\n")
+print(top3_cpgs)
+
+multi_df <- data.frame(
+  tumour_binary = y_binary,
+  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+
+for (i in seq_along(top3_cpgs)) {
+  multi_df[[paste0("CpG_", i)]] <- as.numeric(beta_logistic[top3_cpgs[i], ])
+}
+
+multi_df <- multi_df[complete.cases(multi_df), ]
+
+multi_logistic_model <- glm(
+  tumour_binary ~ CpG_1 + CpG_2 + CpG_3,
+  data = multi_df,
+  family = binomial
+)
+
+cat("\nSmall logistic regression summary:\n")
+print(summary(multi_logistic_model))
+
+multi_df$predicted_probability <- predict(
+  multi_logistic_model,
+  type = "response"
+)
+
+multi_df$predicted_class <- ifelse(
+  multi_df$predicted_probability >= 0.5,
+  "Tumour",
+  "Normal"
+)
+
+cat("\nConfusion matrix:\n")
+print(table(Predicted = multi_df$predicted_class,
+            Actual = multi_df$Tissue))
+
+cat("\nAccuracy:",
+    round(mean(multi_df$predicted_class == multi_df$Tissue), 3),
+    "\n")
+```
+```{r} 
+# Plotting the logistic regression with 3 Cpgs
+multi_df$logit_score <- predict(
+  multi_logistic_model,
+  type = "link"
+)
+
+multi_df$predicted_probability <- predict(
+  multi_logistic_model,
+  type = "response"
+)
+
+# Create smooth sigmoid curve
+score_grid <- data.frame(
+  logit_score = seq(min(multi_df$logit_score),
+                    max(multi_df$logit_score),
+                    length.out = 200)
+)
+
+score_grid$tumour_probability <- 1 / (1 + exp(-score_grid$logit_score))
+
+
+# Plot S-curve
+plot(multi_df$logit_score,
+     jitter(multi_df$tumour_binary, amount = 0.03),
+     pch = 19,
+     col = ifelse(multi_df$Tissue == "Tumour",
+                  "palevioletred2",
+                  "steelblue3"),
+     xlab = "Logistic regression score from 3 CpGs",
+     ylab = "Probability of being Tumour",
+     main = "Logistic Regression with 3 CpGs",
+     ylim = c(-0.05, 1.05))
+
+lines(score_grid$logit_score,
+      score_grid$tumour_probability,
+      lwd = 3,
+      col = "black")
+
+legend("topleft",
+       legend = c("Tumour samples", "Normal samples", "Logistic regression curve"),
+       col = c("palevioletred2", "steelblue3", "black"),
+       pch = c(19, 19, NA),
+       lty = c(NA, NA, 1),
+       lwd = c(NA, NA, 3),
+       bty = "n")
+```
+The methylation values of selected CpGs can separate tumour and normal samples, and the logistic regression model converts this into a predicted tumour probability.
+
+# Logistic regression with top 20 CpGs
+# x-axis = combined logistic regression score from 20 CpGs
+# y-axis = predicted probability of being tumour
+```{r}
+# Author: Narine Rani Salem
+
+top20_cpgs <- head(names(r2_values), 20)
+
+cat("Top 20 CpGs used:\n")
+print(top20_cpgs)
+
+top20_df <- data.frame(
+  tumour_binary = y_binary,
+  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+
+for (i in seq_along(top20_cpgs)) {
+  top20_df[[paste0("CpG_", i)]] <- as.numeric(beta_logistic[top20_cpgs[i], ])
+}
+
+top20_df <- top20_df[complete.cases(top20_df), ]
+
+# Fit logistic regression model
+top20_logistic_model <- glm(
+  tumour_binary ~ . - Tissue,
+  data = top20_df,
+  family = binomial
+)
+
+cat("\nTop 20 CpG logistic regression summary:\n")
+print(summary(top20_logistic_model))
+
+# Predict probabilities and logit score
+top20_df$logit_score <- predict(
+  top20_logistic_model,
+  type = "link"
+)
+
+top20_df$predicted_probability <- predict(
+  top20_logistic_model,
+  type = "response"
+)
+
+top20_df$predicted_class <- ifelse(
+  top20_df$predicted_probability >= 0.5,
+  "Tumour",
+  "Normal"
+)
+
+cat("\nConfusion matrix:\n")
+print(table(Predicted = top20_df$predicted_class,
+            Actual = top20_df$Tissue))
+
+cat("\nAccuracy:",
+    round(mean(top20_df$predicted_class == top20_df$Tissue), 3),
+    "\n")
+```
+
+```{r}
+# Create smooth S-curve
+score_grid <- data.frame(
+  logit_score = seq(min(top20_df$logit_score),
+                    max(top20_df$logit_score),
+                    length.out = 200)
+)
+
+score_grid$tumour_probability <- 1 / (1 + exp(-score_grid$logit_score))
+
+# Plot
+plot(top20_df$logit_score,
+     jitter(top20_df$tumour_binary, amount = 0.03),
+     pch = 19,
+     col = ifelse(top20_df$Tissue == "Tumour",
+                  "palevioletred2",
+                  "steelblue3"),
+     xlab = "Logistic regression score from Top 20 CpGs",
+     ylab = "Probability of being Tumour",
+     main = "Logistic Regression with Top 20 CpGs",
+     ylim = c(-0.05, 1.05))
+
+lines(score_grid$logit_score,
+      score_grid$tumour_probability,
+      lwd = 3,
+      col = "black")
+
+legend("topleft",
+       legend = c("Tumour samples", "Normal samples", "Logistic regression curve"),
+       col = c("palevioletred2", "steelblue3", "black"),
+       pch = c(19, 19, NA),
+       lty = c(NA, NA, 1),
+       lwd = c(NA, NA, 3),
+       bty = "n")
+```
+The top 20 CpG-based logistic regression model shows a clear separation between tumour and normal samples. 
+Samples with negative regression scores are mostly classified as normal, whereas samples with positive scores are classified as tumour with high predicted probability. 
+->This suggests that the selected CpGs contain strong tumour-specific methylation signals. 
+
 
 # Analyzing tumour-subgroup age-gender bias
 **Author: Sarah Catherina Voelmecke Segovia**
@@ -3224,4 +3590,6 @@ Heatmap of the top subgroup-associated CpGs identified by Welch t-tests. Tumour 
 
 In the heatmap and boxplot, subgroup 1 shows a relatively consistent pattern: many subgroup-associated CpGs are highly methylated across almost all subgroup 1 samples. Subgroup 2, in contrast, is generally lower methylated, but not uniformly so. Some subgroup 2 samples show stronger methylation at certain CpGs, while others show much lower methylation. This creates a more mixed color pattern in the heatmap and a wider spread in the boxplot.
 A likely explanation is that subgroup 2 is the larger and more diverse tumour group. It contains 24 samples, compared with only 6 samples in subgroup 1. With more samples, there is more opportunity to capture biological variability, including differences in tumour purity, smoking-related epigenetic changes, molecular subtype, clinical background, or additional tumour-specific methylation programs.
+
+
 
