@@ -26,7 +26,6 @@
 ```{r}
 # Author: Ali Samet Binici
 
-<<<<<<< HEAD
 #meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
 #                           row.names = 1)
 #sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
@@ -35,11 +34,11 @@
  #                           row.names = 1)
 #=======
 #meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
-                           row.names = 1)
+ #                          row.names = 1)
 #sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
-                            row.names = 1)
+ #                           row.names = 1)
 #ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
-                            row.names = 1)
+ #                           row.names = 1)
 #>>>>>>> 680cbfaa8460aef7051807953703b243a87c7991
 
 ```
@@ -2512,34 +2511,6 @@ It counts how many individual CpG sites met the strict cutoff criteria ($FDR < 0
 -Hypermethylated (Pink Bar): The number of CpG sites that gained methylation in the tumor samples compared to healthy tissue.
 -Hypomethylated (Blue Bar): The number of CpG sites that lost methylation in the tumor samples compared to healthy tissue.
 
-```{r significant-cpg-barplot}
-IGNORE!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-#  Quantify and visualize global hyper- vs hypo-methylation counts safely
-
-# 1. Count significant hypermethylated and hypomethylated sites safely (removing NAs)
-n_hyper <- sum(dm_sig$delta_beta > 0, na.rm = TRUE)
-n_hypo <- sum(dm_sig$delta_beta < 0, na.rm = TRUE)
-
-# 2. Combine into a named vector for plotting
-summary_counts <- c(Hypermethylated = n_hyper, Hypomethylated = n_hypo)
-
-# 3. Determine a safe upper limit for ylim (handles cases where max count is 0)
-max_count <- max(summary_counts, na.rm = TRUE)
-ylim_upper <- if (is.na(max_count) || max_count == 0) 10 else max_count * 1.2
-
-# 4. Generate a summary barplot
-barplot(summary_counts,
-        main = "Significantly Differentially Methylated CpGs\n(FDR < 0.05, |Δβ| > 0.2)",
-        ylab = "Number of CpG Sites",
-        col = c("palevioletred1", "lightblue"),
-        border = "darkgray",
-        ylim = c(0, ylim_upper))
-
-# 5. Add numerical labels on top of each bar for transparency
-text(x = c(0.7, 1.9), y = summary_counts, labels = summary_counts, pos = 3, cex = 1, font = 2)
-```
-
-
 
 # Target Gene CpG Methylation Profiles (TBX4 & TRIM15)
 ```{r}
@@ -2844,6 +2815,7 @@ legend("topleft",
 This plot shows that the beta value of cg17508991 alone can strongly distinguish between tumour and normal samples. 
 At low beta values, the predicted probability of being tumour is close to 0, whereas higher beta values lead to a predicted probability close to 1.
 
+
 # Author: Narine Rani Salem
 # Small Logistic Regression with 3 CpGs
 # Plot for logistic regression model with 3 CpGs
@@ -3040,7 +3012,6 @@ legend("topleft",
 The top 20 CpG-based logistic regression model shows a clear separation between tumour and normal samples. 
 Samples with negative regression scores are mostly classified as normal, whereas samples with positive scores are classified as tumour with high predicted probability. 
 ->This suggests that the selected CpGs contain strong tumour-specific methylation signals. 
-
 
 # Analyzing tumour-subgroup age-gender bias
 **Author: Sarah Catherina Voelmecke Segovia**
