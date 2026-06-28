@@ -48,9 +48,9 @@
 ```{r}
 # Author: Narine Rani Salem
 
-meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -60,12 +60,143 @@ ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 
 
 #setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
 
-#meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
+meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
 
 ```
 
+```{r project-setup-portable, warning=FALSE, message=FALSE}
+# Portable setup: loads data and recreates core objects if missing
+
+find_project_dir <- function() {
+  candidates <- c(
+    getwd(),
+    "/Users/catherinavolmecke/Desktop/Bioinfo-Projekt",
+    "~/Desktop/Bioinfo-Projekt",
+    "~/Desktop/Bioinfo LUSC",
+    "C:/Users/Lenovo/Desktop/team3"
+  )
+  candidates <- path.expand(candidates)
+  needed <- c("LUSC_methylation_data.csv", "CpG_annotation.csv", "LUSC_sample_sheet.csv")
+  for (p in candidates) {
+    if (dir.exists(p) && all(file.exists(file.path(p, needed)))) return(p)
+  }
+  stop("Could not find the project folder containing the three CSV files.")
+}
+
+project_dir <- find_project_dir()
+setwd(project_dir)
+cat("Using project folder:", project_dir, "\n")
+
+if (!exists("meth")) {
+  meth <- read.csv("LUSC_methylation_data.csv", row.names = 1, check.names = TRUE)
+}
+if (!exists("ano")) {
+  ano <- read.csv("CpG_annotation.csv", row.names = 1, check.names = TRUE)
+}
+if (!exists("sample_sheet")) {
+  sample_sheet <- read.csv("LUSC_sample_sheet.csv", row.names = 1, check.names = TRUE)
+}
+
+meth <- as.data.frame(lapply(meth, as.numeric),
+                      row.names = rownames(meth),
+                      check.names = FALSE)
+
+# Make sample IDs consistent
+colnames(meth) <- gsub("\\.", "-", colnames(meth))
+rownames(sample_sheet) <- gsub("\\.", "-", rownames(sample_sheet))
+
+if ("TCGA.ID" %in% colnames(sample_sheet)) {
+  sample_sheet$TCGA.ID <- gsub("\\.", "-", sample_sheet$TCGA.ID)
+}
+
+# Create beta_filtered if missing
+if (!exists("beta_filtered")) {
+  keep_step1 <- rownames(ano)[ano$Cross.reactive == 0]
+
+  keep_step2 <- keep_step1[
+    ano[keep_step1, "SNPs.3"] == 0 &
+      ano[keep_step1, "SNPs.5"] == 0 &
+      ano[keep_step1, "SNPs.Full"] == 0
+  ]
+
+  keep_step3 <- keep_step2[
+    !ano[keep_step2, "Chromosome"] %in% c("chrX", "chrY")
+  ]
+
+  keep_step3 <- intersect(keep_step3, rownames(meth))
+  beta_filtered <- meth[keep_step3, , drop = FALSE]
+}
+
+# Create beta_imputed if missing
+if (!exists("beta_imputed")) {
+  beta_imputed <- t(apply(beta_filtered, 1, function(x) {
+    x[is.na(x)] <- median(x, na.rm = TRUE)
+    x
+  }))
+}
+
+# Create beta_scaled if missing
+if (!exists("beta_scaled")) {
+  sorted_matrix <- apply(beta_imputed, 2, sort)
+  rank_means <- rowMeans(sorted_matrix)
+  beta_scaled <- beta_imputed
+
+  for (i in seq_len(ncol(beta_imputed))) {
+    ranks <- rank(beta_imputed[, i], ties.method = "min")
+    beta_scaled[, i] <- rank_means[ranks]
+  }
+}
+
+colnames(beta_scaled) <- gsub("\\.", "-", colnames(beta_scaled))
+
+# Create sample_type and tissue_group robustly
+if (!exists("sample_type")) {
+  if ("Type" %in% colnames(sample_sheet)) {
+    sample_type <- sample_sheet$Type
+    names(sample_type) <- rownames(sample_sheet)
+  } else {
+    sample_code_tmp <- substr(colnames(beta_scaled), 14, 15)
+    sample_type <- ifelse(sample_code_tmp == "01", "Primary solid Tumor",
+                          ifelse(sample_code_tmp == "11", "Solid Tissue Normal", "Other"))
+    names(sample_type) <- colnames(beta_scaled)
+  }
+}
+
+sample_type <- sample_type[colnames(beta_scaled)]
+
+tissue_group <- ifelse(sample_type == "Primary solid Tumor", "Tumour",
+                       ifelse(sample_type == "Solid Tissue Normal", "Normal", "Other"))
+tissue_group <- factor(tissue_group, levels = c("Tumour", "Normal", "Other"))
+
+cat("Loaded objects:\n")
+cat("beta_filtered:", dim(beta_filtered), "\n")
+cat("beta_imputed:", dim(beta_imputed), "\n")
+cat("beta_scaled:", dim(beta_scaled), "\n")
+print(table(tissue_group))
+
+
+```
+
+```{r}
+# Data loading
+# Ventsislava
+#setwd("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/Data_Analysis_LUSC")
+#meth <- read.csv("LUSC_methylation_data.csv",
+#                   row.names = 1,
+ #                  header = TRUE,
+  #                 check.names = TRUE)
+#ano <- read.csv("CpG_annotation.csv",
+  #              row.names = 1,
+  #              header = TRUE,
+   #             check.names = TRUE)
+#sample_sheet <- read.csv("LUSC_sample_sheet.csv",
+ #                        header = TRUE,
+  #                       stringsAsFactors = FALSE,
+   #                      check.names = TRUE)
+
+```
 
 ---
 # Probe Filtering
