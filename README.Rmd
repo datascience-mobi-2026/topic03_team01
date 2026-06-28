@@ -2479,7 +2479,6 @@ the silhouette/permutation evidence supports them, and which CpG clusters show h
 
 This heatmap clustering was not very useful for subgroup discovery because it was based only on the Top 20 differentially methylated CpGs. These CpGs were pre-selected for strong tumour-normal differences, so clustering them mainly re-detects the already known tissue-status separation. The analysis is therefore circular and too limited to support robust tumour subgroup conclusions. With only 20 CpGs, the clustering is highly sensitive to individual CpGs and should be interpreted as a descriptive heatmap visualization rather than as independent evidence for biologically meaningful sample clusters.
 
-<<<<<<< HEAD
 =======
 # TBX4 and TRIM15 Methylation Analysis
 **Author: Ali Samet Binici**
@@ -2619,7 +2618,7 @@ disruption of gene regulation rather than silencing.
 # Author: Narine Rani Salem
 # Date: 23.06.2026
  Summary of Differential Methylation Trends
-```{r significant-cpg-barplot}
+```{r}
 n_hyper <- sum(dm_sig$delta_beta > 0, na.rm = TRUE)
 n_hypo <- sum(dm_sig$delta_beta < 0, na.rm = TRUE)
 
@@ -2647,18 +2646,18 @@ It counts how many individual CpG sites met the strict cutoff criteria ($FDR < 0
 ```{r}
 # Extract CpGs and build side-by-side distribution plots for TBX4 and TRIM15 safely
 
-# 1. Isolate structural gene coordinate entries for your target features
+# Isolate structural gene coordinate entries for your target features
 gtf_genes <- gtf[gtf$feature == "gene" & 
                  (grepl('gene_name "TBX4"', gtf$attributes) | 
                   grepl('gene_name "TRIM15"', gtf$attributes)), ]
 
-# 2. Parse a simplified index column representing cleanly matched symbols
+# Parse a simplified index column representing cleanly matched symbols
 gtf_genes$gene_name <- ifelse(grepl('gene_name "TBX4"', gtf_genes$attributes), "TBX4", "TRIM15")
 
-# 3. Setup a clean registry matrix to bind matching statistical values
+# Setup a clean registry matrix to bind matching statistical values
 target_cpgs_data <- data.frame(CpG = character(), Gene = character(), delta_beta = numeric())
 
-# 4. Cross-reference genomic intervals across your platform annotation ('ano') matrix
+# Cross-reference genomic intervals across your platform annotation ('ano') matrix
 for (i in 1:nrow(gtf_genes)) {
   current_gene <- gtf_genes$gene_name[i]
   
@@ -2681,7 +2680,7 @@ for (i in 1:nrow(gtf_genes)) {
   }
 }
 
-# 5. Initialize side-by-side plot layout
+# Initialize side-by-side plot layout
 par(mfrow = c(1, 2), mar = c(4, 4, 4, 2))
 
 # Subplot A: TBX4 Distribution
@@ -2726,21 +2725,22 @@ if (nrow(trim15_data) > 0) {
 
 par(mfrow = c(1, 1)) # Reset canvas view parameters
 ```
+
 # Author: Narine Rani Salem
 # Date: 24.06.2026
 
 # LASSO Regression
 # Classification & Predictive Biomarker Discovery (LASSO)
-```{r lasso-classification}
+```{r}
 # Fit an optimized penalized logistic regression model to classify sample status
 
-# 1. Enforce validation check and source your execution library safely
+# Enforce validation check and source your execution library safely
 if (!requireNamespace("glmnet", quietly = TRUE)) {
   install.packages("glmnet")
 }
 library(glmnet)
 
-# 2. Isolate modeling input targets out of the significant pool 
+# Isolate modeling input targets out of the significant pool 
 sig_cpg_names <- dm_sig$CpG
 
 # Feature Optimization Safeguard: If the pool contains >1000 features, filter down
@@ -2750,13 +2750,13 @@ if (length(sig_cpg_names) > 1000) {
   cpg_vars <- apply(beta_scaled[sig_cpg_names, ], 1, stats::var)
   sig_cpg_names <- names(sort(cpg_vars, decreasing = TRUE))[1:1000]
 }
-# 3. Format predictor matrix X (Transpose so Rows = Samples, Columns = CpGs)
+# Format predictor matrix X (Transpose so Rows = Samples, Columns = CpGs)
 X_matrix <- t(beta_scaled[sig_cpg_names, ])
 
-# 4. Bind the response variable tracking clinical outcome class
+# Bind the response variable tracking clinical outcome class
 Y_vector <- factor(sample_type)
 
-# 5. Fit LASSO Penalized Logistic Regression via cross-validation folds
+# Fit LASSO Penalized Logistic Regression via cross-validation folds
 set.seed(123) # Locks cross-validation grouping seeds for reproducibility
 lasso_model <- cv.glmnet(x = X_matrix, 
                         y = Y_vector, 
@@ -2764,10 +2764,10 @@ lasso_model <- cv.glmnet(x = X_matrix,
                         alpha = 1,              # alpha = 1 explicitly forces LASSO selection
                         type.measure = "class") # Optimizes based on misclassification error
 
-# 6. Plot classification penalty tuning profile curve
+# Plot classification penalty tuning profile curve
 plot(lasso_model, main = "LASSO Tuning Optimization Profile")
 
-# 7. Extract the precise diagnostic features selected at optimal regularized lambda
+# Extract the precise diagnostic features selected at optimal regularized lambda
 coefficients_extracted <- coef(lasso_model, s = "lambda.min")
 active_features <- rownames(coefficients_extracted)[which(coefficients_extracted != 0)]
 active_values <- coefficients_extracted[which(coefficients_extracted != 0)]
@@ -2949,11 +2949,12 @@ At low beta values, the predicted probability of being tumour is close to 0, whe
 
 # Author: Narine Rani Salem
 # Small Logistic Regression with 3 CpGs
+
+
+```{r}
 # Plot for logistic regression model with 3 CpGs
 # x-axis = logistic regression score from the three CpGs
 # y-axis = predicted probability of being tumour
-
-```{r}
 top3_cpgs <- head(names(r2_values), 3)
 
 cat("Top 3 CpGs used:\n")
@@ -3048,11 +3049,10 @@ legend("topleft",
 The methylation values of selected CpGs can separate tumour and normal samples, and the logistic regression model converts this into a predicted tumour probability.
 
 # Logistic regression with top 20 CpGs
+# Author: Narine Rani Salem
+```{r}
 # x-axis = combined logistic regression score from 20 CpGs
 # y-axis = predicted probability of being tumour
-```{r}
-# Author: Narine Rani Salem
-
 top20_cpgs <- head(names(r2_values), 20)
 
 cat("Top 20 CpGs used:\n")
@@ -3143,6 +3143,415 @@ legend("topleft",
 The top 20 CpG-based logistic regression model shows a clear separation between tumour and normal samples. 
 Samples with negative regression scores are mostly classified as normal, whereas samples with positive scores are classified as tumour with high predicted probability. 
 ->This suggests that the selected CpGs contain strong tumour-specific methylation signals. 
+
+## Subgroup-specific CpGs and genes
+**Author: Narine Rani Salem**  
+**Date: 29.06.2026**
+
+The tumour subgroups are groups of tumour samples identified by clustering.  
+They are not genes. After defining the subgroups, CpGs that differ between the subgroups are identified and mapped to genes.
+
+```{r}
+library(glmnet)
+
+# Define tumour samples again (i could'nt run it for some reason i'll look at it again later)
+sample_type_subgroup <- sample_type
+
+if (is.null(names(sample_type_subgroup))) {
+  names(sample_type_subgroup) <- colnames(beta_scaled)
+}
+
+sample_type_subgroup <- sample_type_subgroup[colnames(beta_scaled)]
+
+tumour_samples <- names(sample_type_subgroup)[
+  sample_type_subgroup %in% c("Tumour", "Tumor", "Primary solid Tumor")
+]
+
+cat("Tumour samples used:", length(tumour_samples), "\n")
+
+
+# Define CpGs for tumour subgroup clustering again (same issue)
+if ("CpG" %in% colnames(dm_sig)) {
+  selected_cpgs <- dm_sig$CpG
+} else {
+  selected_cpgs <- rownames(dm_sig)
+}
+
+selected_cpgs <- selected_cpgs[selected_cpgs %in% rownames(beta_scaled)]
+
+if ("delta_beta" %in% colnames(dm_sig)) {
+  selected_cpgs <- selected_cpgs[
+    order(abs(dm_sig$delta_beta[match(selected_cpgs, dm_sig$CpG)]),
+          decreasing = TRUE)
+  ]
+}
+
+selected_cpgs <- head(selected_cpgs, 500)
+
+cat("CpGs selected for subgroup clustering:", length(selected_cpgs), "\n")
+
+# Define tumour matrix again (same issue)
+tumour_matrix <- beta_scaled[selected_cpgs, tumour_samples, drop = FALSE]
+
+tumour_matrix <- tumour_matrix[
+  rowSums(is.na(tumour_matrix)) == 0,
+  ,
+  drop = FALSE
+]
+tumour_variance <- apply(tumour_matrix, 1, stats::var, na.rm = TRUE)
+tumour_selected <- tumour_matrix[tumour_variance > 0, ]
+
+cat("Final CpGs used:", nrow(tumour_selected), "\n")
+
+# Define tumour subgroups again
+
+tumour_distance <- dist(t(tumour_selected))
+tumour_tree <- hclust(tumour_distance, method = "ward.D2")
+
+plot(tumour_tree,
+     main = "Hierarchical clustering of tumour samples",
+     xlab = "",
+     sub = "",
+     cex = 0.6)
+
+# k = 2 means two tumour subgroups
+
+tumour_subgroup <- factor(cutree(tumour_tree, k = 2))
+names(tumour_subgroup) <- colnames(tumour_selected)
+
+cat("Tumour subgroup sizes:\n")
+print(table(tumour_subgroup))
+```
+
+```{r}
+colnames(ano)
+```
+
+```{r}
+# Author: Narine Rani Salem
+
+# Define subgroup matrix
+subgroup_matrix <- tumour_selected
+subgroup_labels <- tumour_subgroup[colnames(subgroup_matrix)]
+subgroup_labels <- factor(subgroup_labels)
+
+cat("Tumour subgroup sizes:\n")
+print(table(subgroup_labels))
+
+# Compare subgroup 1 against subgroup 2
+group_1 <- levels(subgroup_labels)[1]
+group_2 <- levels(subgroup_labels)[2]
+
+mean_group_1 <- rowMeans(subgroup_matrix[, subgroup_labels == group_1, drop = FALSE],
+                         na.rm = TRUE)
+
+mean_group_2 <- rowMeans(subgroup_matrix[, subgroup_labels == group_2, drop = FALSE],
+                         na.rm = TRUE)
+
+delta_beta_subgroup <- mean_group_1 - mean_group_2
+
+p_values_subgroup <- apply(subgroup_matrix, 1, function(cpg) {
+  wilcox.test(cpg ~ subgroup_labels)$p.value
+})
+
+subgroup_cpg_result <- data.frame(
+  CpG = rownames(subgroup_matrix),
+  Mean_beta_subgroup_1 = mean_group_1,
+  Mean_beta_subgroup_2 = mean_group_2,
+  Delta_beta = delta_beta_subgroup,
+  P_value = p_values_subgroup,
+  Adjusted_P_value = p.adjust(p_values_subgroup, method = "BH"),
+  row.names = NULL
+)
+
+subgroup_cpg_result <- subgroup_cpg_result[
+  order(abs(subgroup_cpg_result$Delta_beta), decreasing = TRUE),
+]
+
+cat("\nTop subgroup-specific CpGs:\n")
+print(head(subgroup_cpg_result, 20))
+```
+
+```{r}
+sum(top_subgroup_cpgs %in% ano$CpG)
+sum(top_subgroup_cpgs %in% rownames(ano))
+```
+
+```{r}
+# Map top CpGs to genes using rownames of ano
+# Author: Narine Rani Salem
+
+top_subgroup_cpgs <- head(subgroup_cpg_result$CpG, 20)
+
+subgroup_gene_mapping <- data.frame(
+  CpG = top_subgroup_cpgs,
+  Chromosome = NA,
+  Start = NA,
+  CGI_Relation = NA,
+  Gene = NA,
+  row.names = NULL
+)
+
+for (i in 1:length(top_subgroup_cpgs)) {
+  
+  current_cpg <- top_subgroup_cpgs[i]
+  
+  cpg_row <- ano[current_cpg, ]
+  
+  subgroup_gene_mapping$Chromosome[i] <- cpg_row$Chromosome
+  subgroup_gene_mapping$Start[i] <- cpg_row$Start
+  subgroup_gene_mapping$CGI_Relation[i] <- cpg_row$CGI.Relation
+  
+  if (exists("gtf_genes")) {
+    
+    chr <- as.character(cpg_row$Chromosome)
+    pos <- as.numeric(cpg_row$Start)
+    
+    hits <- gtf_genes[
+      gtf_genes$chr == chr &
+        gtf_genes$start <= pos &
+        gtf_genes$end >= pos,
+    ]
+    
+    if (nrow(hits) > 0) {
+      subgroup_gene_mapping$Gene[i] <- paste(unique(hits$gene_name),
+                                             collapse = ", ")
+    } else {
+      subgroup_gene_mapping$Gene[i] <- "Intergenic"
+    }
+    
+  } else {
+    
+    subgroup_gene_mapping$Gene[i] <- "gtf_genes not loaded"
+  }
+}
+
+cat("\nTop subgroup-specific CpGs mapped to genes:\n")
+print(subgroup_gene_mapping)
+```
+
+```{r}
+# Final result table
+subgroup_final_result <- merge(
+  subgroup_cpg_result,
+  subgroup_gene_mapping,
+  by = "CpG",
+  all.x = FALSE
+)
+
+subgroup_final_result <- subgroup_final_result[
+  order(abs(subgroup_final_result$Delta_beta), decreasing = TRUE),
+]
+
+cat("\nFinal subgroup-specific CpGs and genes:\n")
+print(subgroup_final_result)
+```
+
+```{r}
+# Author: Narine Rani Salem
+# Plot 1: Delta beta of top subgroup-specific CpGs
+top_plot_cpgs <- head(subgroup_final_result, 20)
+
+top_plot_cpgs$CpG_label <- paste0(
+  top_plot_cpgs$CpG,
+  " (",
+  top_plot_cpgs$CGI_Relation,
+  ")"
+)
+
+bar_colours <- ifelse(top_plot_cpgs$Delta_beta > 0,
+                      "palevioletred2",
+                      "steelblue3")
+
+barplot(top_plot_cpgs$Delta_beta,
+        names.arg = top_plot_cpgs$CpG_label,
+        las = 2,
+        col = bar_colours,
+        ylab = "Delta beta",
+        main = "Top subgroup-specific CpGs",
+        cex.names = 0.7)
+
+abline(h = 0, lwd = 2)
+
+legend("topright",
+       legend = c("Higher in subgroup 1", "Higher in subgroup 2"),
+       fill = c("palevioletred2", "steelblue3"),
+       bty = "n")
+```
+
+This plot shows which CpGs are more methylated in subgroup 1 or subgroup 2.
+Positive `Delta_beta` means: higher methylation in subgroup 1
+Negative Delta_beta means: higher methylation in subgroup 2
+In this figure all top CpGs have positive delta beta, so they are mainly more methylated in subgroup 1.
+
+
+## Subgroup CpG significance plot
+**Author: Narine Rani Salem**  
+**Date: 29.06.2026**
+
+```{r}
+# Author: Narine Rani Salem
+# Plot 2: Delta beta vs statistical significance
+
+plot(subgroup_final_result$Delta_beta,
+     -log10(subgroup_final_result$Adjusted_P_value),
+     pch = 19,
+     col = "palevioletred2",
+     xlab = "Delta beta",
+     ylab = "-log10 adjusted p-value",
+     main = "Subgroup-specific CpG methylation differences")
+
+abline(v = 0, lwd = 2)
+
+text(subgroup_final_result$Delta_beta,
+     -log10(subgroup_final_result$Adjusted_P_value),
+     labels = subgroup_final_result$CpG,
+     pos = 3,
+     cex = 0.6)
+```
+This plot shows the subgroup-specific CpGs according to their methylation difference and statistical significance. 
+The x-axis shows the methylation difference between subgroup 1 and subgroup 2 with the help of delta beta. 
+The y-axis shows the adjusted p-value as -log10, so higher points are more statistically significant.
+The CpGs shown here have positive delta beta values, meaning they are more methylated in subgroup 1 compared with subgroup 2. This suggests that these CpGs may contribute to the methylation differences between the tumour subgroups.
+
+## LASSO regression for tumour subgroups
+**Author: Narine Rani Salem**  
+**Date: 29.06.2026**
+
+```{r}
+# Prepare CpG matrix for LASSO
+y_subgroup <- ifelse(subgroup_labels == group_1, 1, 0)
+x_subgroup <- t(subgroup_matrix)
+
+x_subgroup <- as.matrix(x_subgroup)
+storage.mode(x_subgroup) <- "numeric"
+
+# Remove CpGs with missing values
+x_subgroup <- x_subgroup[, colSums(is.na(x_subgroup)) == 0, drop = FALSE]
+
+# Remove CpGs without variation
+cpg_variance <- apply(x_subgroup, 2, stats::var)
+x_subgroup <- x_subgroup[, cpg_variance > 0, drop = FALSE]
+
+cat("CpGs used for LASSO subgroup regression:", ncol(x_subgroup), "\n")
+```
+
+```{r}
+# LASSO logistic regression
+nfolds_subgroup <- min(5, min(table(y_subgroup)))
+
+set.seed(123)
+
+cv_lasso_subgroup <- cv.glmnet(
+  x = x_subgroup,
+  y = y_subgroup,
+  family = "binomial",
+  alpha = 1,
+  standardize = TRUE,
+  nfolds = nfolds_subgroup
+)
+
+plot(cv_lasso_subgroup,
+     main = "LASSO tuning for tumour subgroup prediction")
+```
+
+The plot shows that the model becomes better when more informative CpGs are included. At the beginning, the error is high because almost no CpGs are used. As lambda decreases, more CpGs enter the model and the error goes down. The best model uses around 11 CpGs, suggesting that a small set of CpGs can help separate the tumour subgroups.
+
+```{r}
+# Extract selected CpGs
+lasso_coef <- coef(cv_lasso_subgroup, s = "lambda.min")
+
+selected_lasso_cpgs <- rownames(lasso_coef)[lasso_coef[, 1] != 0]
+selected_lasso_cpgs <- selected_lasso_cpgs[selected_lasso_cpgs != "(Intercept)"]
+
+lasso_result <- data.frame(
+  CpG = selected_lasso_cpgs,
+  Coefficient = as.numeric(lasso_coef[selected_lasso_cpgs, 1]),
+  row.names = NULL
+)
+
+lasso_result <- lasso_result[
+  order(abs(lasso_result$Coefficient), decreasing = TRUE),
+]
+
+cat("\nCpGs selected by LASSO subgroup regression:\n")
+print(lasso_result)
+```
+```{r}
+# Predict subgroup probability
+
+subgroup_prediction <- data.frame(
+  Subgroup_status = y_subgroup,
+  Subgroup = subgroup_labels
+)
+
+subgroup_prediction$logit_score <- as.numeric(predict(
+  cv_lasso_subgroup,
+  newx = x_subgroup,
+  s = "lambda.min",
+  type = "link"
+))
+
+subgroup_prediction$predicted_probability <- as.numeric(predict(
+  cv_lasso_subgroup,
+  newx = x_subgroup,
+  s = "lambda.min",
+  type = "response"
+))
+
+subgroup_prediction$predicted_class <- ifelse(
+  subgroup_prediction$predicted_probability >= 0.5,
+  group_1,
+  group_2
+)
+
+cat("\nConfusion matrix:\n")
+print(table(Predicted = subgroup_prediction$predicted_class,
+            Actual = subgroup_prediction$Subgroup))
+
+cat("\nAccuracy:",
+    round(mean(subgroup_prediction$predicted_class ==
+                 as.character(subgroup_prediction$Subgroup)), 3),
+    "\n")
+
+# Plot subgroup probability
+
+score_grid <- data.frame(
+  logit_score = seq(min(subgroup_prediction$logit_score),
+                    max(subgroup_prediction$logit_score),
+                    length.out = 200)
+)
+
+score_grid$probability <- 1 / (1 + exp(-score_grid$logit_score))
+
+plot(subgroup_prediction$logit_score,
+     jitter(subgroup_prediction$Subgroup_status, amount = 0.03),
+     pch = 19,
+     col = ifelse(subgroup_prediction$Subgroup_status == 1,
+                  "palevioletred2",
+                  "steelblue3"),
+     xlab = "LASSO regression score",
+     ylab = paste("Probability of subgroup", group_1),
+     main = "LASSO Regression for Tumour Subgroups",
+     ylim = c(-0.05, 1.05))
+
+lines(score_grid$logit_score,
+      score_grid$probability,
+      lwd = 3,
+      col = "black")
+
+legend("topleft",
+       legend = c(paste("Subgroup", group_1),
+                  paste("Subgroup", group_2),
+                  "LASSO curve"),
+       col = c("palevioletred2", "steelblue3", "black"),
+       pch = c(19, 19, NA),
+       lty = c(NA, NA, 1),
+       lwd = c(NA, NA, 3),
+       bty = "n")
+```
+The LASSO logistic regression model shows a clear separation between the two tumour subgroups. Subgroup 2 samples have low LASSO scores and predicted probabilities close to 0, while subgroup 1 samples have higher scores and probabilities close to 1. This suggests that the selected CpGs contain methylation patterns that distinguish the tumour subgroups.
+------------------------------------------------------
 
 # Analyzing tumour-subgroup age-gender bias
 **Author: Sarah Catherina Voelmecke Segovia**
