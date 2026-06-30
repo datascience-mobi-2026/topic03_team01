@@ -48,9 +48,9 @@
 ```{r}
 # Author: Narine Rani Salem
 
-#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -60,9 +60,9 @@
 
 #setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
 
-meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -2617,7 +2617,7 @@ disruption of gene regulation rather than silencing.
 
 # Author: Narine Rani Salem
 # Date: 23.06.2026
- Summary of Differential Methylation Trends
+# Summary of Differential Methylation Trends
 ```{r}
 n_hyper <- sum(dm_sig$delta_beta > 0, na.rm = TRUE)
 n_hypo <- sum(dm_sig$delta_beta < 0, na.rm = TRUE)
@@ -2945,13 +2945,502 @@ legend("topleft",
 ```
 This plot shows that the beta value of cg17508991 alone can strongly distinguish between tumour and normal samples. 
 At low beta values, the predicted probability of being tumour is close to 0, whereas higher beta values lead to a predicted probability close to 1.
+```{r}
+# FIXED LOGISTIC REGRESSION SECTIONS
+# Replaces standard glm() with Firth's penalized logistic
+# regression to handle complete separation properly.
+# Also adds boxplot visualisation of top CpG beta values.
+# ============================================================
+
+# Install and load logistf if not already present
+if (!requireNamespace("logistf", quietly = TRUE)) {
+  install.packages("logistf")
+}
+library(logistf)
+
+# Also load pROC for AUC/ROC curves
+if (!requireNamespace("pROC", quietly = TRUE)) {
+  install.packages("pROC")
+}
+library(pROC)
+```
+
+```{r}
+# SECTION 1: Boxplot of top CpG (cg17508991) beta values
+# This replaces the broken S-curve as your primary visual
+
+# Build a clean dataframe for plotting
+boxplot_df <- data.frame(
+  beta_value = as.numeric(beta_logistic[best_cpg, ]),
+  Tissue     = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+boxplot_df <- boxplot_df[complete.cases(boxplot_df), ]
+
+# Plot
+boxplot(
+  beta_value ~ Tissue,
+  data     = boxplot_df,
+  col      = c("steelblue3", "palevioletred2"),
+  ylab     = "Scaled beta value (methylation)",
+  xlab     = "Tissue type",
+  main     = paste("Methylation at", best_cpg, "by Tissue Type"),
+  outline  = TRUE,
+  notch    = FALSE
+)
+stripchart(
+  beta_value ~ Tissue,
+  data   = boxplot_df,
+  add    = TRUE,
+  method = "jitter",
+  pch    = 19,
+  col    = adjustcolor("black", alpha.f = 0.4),
+  vertical = TRUE
+)
+legend(
+  "topleft",
+  legend = c("Normal", "Tumour"),
+  fill   = c("steelblue3", "palevioletred2"),
+  bty    = "n"
+)
+```
+
+```{r}
+# SECTION 2: Firth's logistic regression — single CpG
+# Replaces: simple_logistic_model <- glm(...)
+
+firth_single <- logistf(
+  tumour_binary ~ beta_value,
+  data   = logistic_df,
+  firth  = TRUE,  # Firth's penalization — handles separation
+  pl     = TRUE   # Profile likelihood CIs
+)
+
+cat("\n=== FIRTH LOGISTIC REGRESSION: Single CpG (", best_cpg, ") ===\n")
+summary(firth_single)
+
+# Predictions from Firth model
+logistic_df$predicted_probability_firth <- predict(
+  firth_single,
+  type = "response"
+)
+logistic_df$predicted_class_firth <- ifelse(
+  logistic_df$predicted_probability_firth >= 0.5,
+  "Tumour",
+  "Normal"
+)
+
+cat("\nConfusion matrix (Firth single CpG):\n")
+print(table(
+  Predicted = logistic_df$predicted_class_firth,
+  Actual    = logistic_df$Tissue
+))
+cat("\nAccuracy:",
+    round(mean(logistic_df$predicted_class_firth == logistic_df$Tissue), 3),
+    "\n")
+
+# ROC curve for single CpG Firth model
+roc_single <- roc(
+  logistic_df$tumour_binary,
+  logistic_df$predicted_probability_firth,
+  quiet = TRUE
+)
+cat("\nAUC (single CpG Firth model):", round(auc(roc_single), 4), "\n")
+plot(
+  roc_single,
+  main = paste("ROC Curve — Single CpG Firth Model (", best_cpg, ")"),
+  col  = "palevioletred2",
+  lwd  = 2
+)
+abline(a = 0, b = 1, lty = 2, col = "grey60")
+legend(
+  "bottomright",
+  legend = paste("AUC =", round(auc(roc_single), 3)),
+  bty    = "n"
+)
+```
+
+```{r}
+# S-curve plot using Firth predictions
+beta_grid <- data.frame(
+  beta_value = seq(
+    min(logistic_df$beta_value),
+    max(logistic_df$beta_value),
+    length.out = 200
+  )
+)
+beta_grid$tumour_probability <- predict(
+  firth_single,
+  newdata = beta_grid,
+  type    = "response"
+)
+plot(
+  logistic_df$beta_value,
+  jitter(logistic_df$tumour_binary, amount = 0.03),
+  pch  = 19,
+  col  = ifelse(logistic_df$Tissue == "Tumour", "palevioletred2", "steelblue3"),
+  xlab = paste("Beta value at", best_cpg),
+  ylab = "Probability of being Tumour",
+  main = "Firth Logistic Regression — Single CpG",
+  ylim = c(-0.05, 1.05)
+)
+lines(
+  beta_grid$beta_value,
+  beta_grid$tumour_probability,
+  lwd = 3,
+  col = "black"
+)
+legend(
+  "topleft",
+  legend = c("Tumour samples", "Normal samples", "Firth logistic curve"),
+  col    = c("palevioletred2", "steelblue3", "black"),
+  pch    = c(19, 19, NA),
+  lty    = c(NA, NA, 1),
+  lwd    = c(NA, NA, 3),
+  bty    = "n"
+)
+```
+
+```{r}
+# SECTION 3: Firth's logistic regression — 3 CpGs
+# Replaces: multi_logistic_model <- glm(...)
+
+
+firth_multi <- logistf(
+  tumour_binary ~ CpG_1 + CpG_2 + CpG_3,
+  data  = multi_df,
+  firth = TRUE,
+  pl    = TRUE
+)
+
+cat("\n=== FIRTH LOGISTIC REGRESSION: 3 CpGs ===\n")
+summary(firth_multi)
+
+# Predictions
+multi_df$predicted_probability_firth <- predict(
+  firth_multi,
+  type = "response"
+)
+multi_df$predicted_class_firth <- ifelse(
+  multi_df$predicted_probability_firth >= 0.5,
+  "Tumour",
+  "Normal"
+)
+
+cat("\nConfusion matrix (Firth 3-CpG model):\n")
+print(table(
+  Predicted = multi_df$predicted_class_firth,
+  Actual    = multi_df$Tissue
+))
+cat("\nAccuracy:",
+    round(mean(multi_df$predicted_class_firth == multi_df$Tissue), 3),
+    "\n")
+
+# ROC curve
+roc_multi <- roc(
+  multi_df$tumour_binary,
+  multi_df$predicted_probability_firth,
+  quiet = TRUE
+)
+cat("\nAUC (3-CpG Firth model):", round(auc(roc_multi), 4), "\n")
+
+# Logit score for S-curve
+multi_df$logit_score_firth <- log(
+  multi_df$predicted_probability_firth /
+    (1 - multi_df$predicted_probability_firth)
+)
+score_grid <- data.frame(
+  logit_score = seq(
+    min(multi_df$logit_score_firth),
+    max(multi_df$logit_score_firth),
+    length.out = 200
+  )
+)
+score_grid$tumour_probability <- 1 / (1 + exp(-score_grid$logit_score))
+
+plot(
+  multi_df$logit_score_firth,
+  jitter(multi_df$tumour_binary, amount = 0.03),
+  pch  = 19,
+  col  = ifelse(multi_df$Tissue == "Tumour", "palevioletred2", "steelblue3"),
+  xlab = "Firth logistic score from 3 CpGs",
+  ylab = "Probability of being Tumour",
+  main = "Firth Logistic Regression — 3 CpGs",
+  ylim = c(-0.05, 1.05)
+)
+lines(
+  score_grid$logit_score,
+  score_grid$tumour_probability,
+  lwd = 3,
+  col = "black"
+)
+legend(
+  "topleft",
+  legend = c("Tumour samples", "Normal samples", "Firth logistic curve"),
+  col    = c("palevioletred2", "steelblue3", "black"),
+  pch    = c(19, 19, NA),
+  lty    = c(NA, NA, 1),
+  lwd    = c(NA, NA, 3),
+  bty    = "n"
+)
+```
+
+```{r}
+# SECTION 4: Firth's logistic regression — top 13/20 CpGs
+# Replaces: top20_logistic_model <- glm(...)
+
+firth_top20 <- logistf(
+  tumour_binary ~ . - Tissue,
+  data  = top20_df,
+  firth = TRUE,
+  pl    = FALSE  # Turn off profile likelihood for speed with many predictors
+)
+
+cat("\n=== FIRTH LOGISTIC REGRESSION: Top CpGs (all selected) ===\n")
+summary(firth_top20)
+
+# Predictions
+top20_df$predicted_probability_firth <- predict(
+  firth_top20,
+  type = "response"
+)
+top20_df$predicted_class_firth <- ifelse(
+  top20_df$predicted_probability_firth >= 0.5,
+  "Tumour",
+  "Normal"
+)
+
+cat("\nConfusion matrix (Firth top CpG model):\n")
+print(table(
+  Predicted = top20_df$predicted_class_firth,
+  Actual    = top20_df$Tissue
+))
+cat("\nAccuracy:",
+    round(mean(top20_df$predicted_class_firth == top20_df$Tissue), 3),
+    "\n")
+
+# ROC curve
+roc_top20 <- roc(
+  top20_df$tumour_binary,
+  top20_df$predicted_probability_firth,
+  quiet = TRUE
+)
+cat("\nAUC (top CpG Firth model):", round(auc(roc_top20), 4), "\n")
+
+# Combined ROC plot comparing all three models
+plot(
+  roc_single,
+  col  = "steelblue3",
+  lwd  = 2,
+  main = "ROC Curves — Firth Logistic Regression Models"
+)
+lines(roc_multi,  col = "palevioletred2", lwd = 2)
+lines(roc_top20,  col = "darkgreen",      lwd = 2)
+abline(a = 0, b = 1, lty = 2, col = "grey60")
+legend(
+  "bottomright",
+  legend = c(
+    paste("1 CpG  — AUC =",  round(auc(roc_single), 3)),
+    paste("3 CpGs — AUC =",  round(auc(roc_multi),  3)),
+    paste("All CpGs — AUC =", round(auc(roc_top20),  3))
+  ),
+  col = c("steelblue3", "palevioletred2", "darkgreen"),
+  lwd = 2,
+  bty = "n"
+)
+```
+
+```{r}
+# SECTION 5: Cross-validated R² for best CpG
+# More honest estimate than the training-set R²
+
+cv_r2 <- sapply(1:nrow(logistic_df), function(i) {
+  train <- logistic_df[-i, ]
+  test  <- logistic_df[i,  ]
+  m     <- lm(tumour_binary ~ beta_value, data = train)
+  pred  <- predict(m, newdata = test)
+  (test$tumour_binary - pred)^2
+})
+
+ss_res_loo <- sum(cv_r2)
+ss_tot     <- sum((logistic_df$tumour_binary - mean(logistic_df$tumour_binary))^2)
+loo_r2     <- 1 - (ss_res_loo / ss_tot)
+
+cat("\n=== CROSS-VALIDATED R² FOR", best_cpg, "===\n")
+cat("Training R²:             ", round(r2_values[1], 4), "\n")
+cat("Leave-one-out CV R²:     ", round(loo_r2,        4), "\n")
+cat("(Use the LOO R² for reporting — it's the honest estimate)\n")
+```
+
+## Violin plot of best CpG
+**Author: Narine Rani Salem**  
+**Date: 28.06.2026**
+
+```{r}
+
+# Install and load ggplot2 if needed
+
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  install.packages("ggplot2")
+}
+
+library(ggplot2)
+
+# Prepare dataframe for best CpG
+
+best_cpg <- "cg17508991"
+
+best_cpg_df <- data.frame(
+  beta_value = as.numeric(beta_logistic[best_cpg, ]),
+  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+
+best_cpg_df <- best_cpg_df[complete.cases(best_cpg_df), ]
+
+# Violin plot
+
+
+ggplot(best_cpg_df, aes(x = Tissue, y = beta_value, fill = Tissue)) +
+  geom_violin(trim = FALSE, alpha = 0.7) +
+  geom_boxplot(width = 0.15,
+               outlier.shape = NA,
+               alpha = 0.6) +
+  geom_jitter(width = 0.08,
+              size = 2,
+              alpha = 0.6) +
+  scale_fill_manual(values = c("Normal" = "steelblue3",
+                               "Tumour" = "palevioletred2")) +
+  labs(
+    title = paste("Methylation of", best_cpg, "by tissue type"),
+    subtitle = "Training R² = 0.8703; Leave-one-out CV R² = 0.8637",
+    x = "Tissue type",
+    y = "Scaled beta value"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 14),
+    legend.position = "none"
+  )
+```
+
+## ECDF plot of best CpG
+**Author: Narine Rani Salem**  
+**Date: 28.06.2026**
+
+```{r}
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  install.packages("ggplot2")
+}
+
+library(ggplot2)
+
+best_cpg <- "cg17508991"
+
+best_cpg_df <- data.frame(
+  beta_value = as.numeric(beta_logistic[best_cpg, ]),
+  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+
+best_cpg_df <- best_cpg_df[complete.cases(best_cpg_df), ]
+
+p_value_best_cpg <- wilcox.test(beta_value ~ Tissue,
+                                data = best_cpg_df)$p.value
+
+ggplot(best_cpg_df, aes(x = beta_value, color = Tissue)) +
+  stat_ecdf(linewidth = 1.2) +
+  scale_color_manual(values = c("Normal" = "steelblue3",
+                                "Tumour" = "palevioletred2")) +
+  labs(
+    title = paste("ECDF plot of", best_cpg),
+    subtitle = paste("Wilcoxon p-value =", signif(p_value_best_cpg, 3),
+                     "| R² = 0.8703"),
+    x = "Scaled beta value",
+    y = "Cumulative proportion"
+  ) +
+  theme_minimal()
+```
+
+## Density plot of best CpG
+**Author: Narine Rani Salem**  
+**Date: 28.06.2026**
+
+```{r}
+
+best_cpg <- "cg17508991"
+
+best_cpg_df <- data.frame(
+  beta_value = as.numeric(beta_logistic[best_cpg, ]),
+  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+
+best_cpg_df <- best_cpg_df[complete.cases(best_cpg_df), ]
+
+p_value_best_cpg <- wilcox.test(beta_value ~ Tissue,
+                                data = best_cpg_df)$p.value
+
+ggplot(best_cpg_df, aes(x = beta_value, fill = Tissue)) +
+  geom_density(alpha = 0.5) +
+  geom_rug(aes(color = Tissue), alpha = 0.6) +
+  scale_fill_manual(values = c("Normal" = "steelblue3",
+                               "Tumour" = "palevioletred2")) +
+  scale_color_manual(values = c("Normal" = "steelblue3",
+                                "Tumour" = "palevioletred2")) +
+  labs(
+    title = paste("Density distribution of", best_cpg),
+    subtitle = paste("Wilcoxon p-value =", signif(p_value_best_cpg, 3),
+                     "| R² = 0.8703"),
+    x = "Scaled beta value",
+    y = "Density"
+  ) +
+  theme_minimal()
+```
+
+
+
+## Dot plot of best CpG
+**Author: Narine Rani Salem**  
+**Date: 28.06.2026**
+
+```{r}
+
+best_cpg <- "cg17508991"
+
+best_cpg_df <- data.frame(
+  beta_value = as.numeric(beta_logistic[best_cpg, ]),
+  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+
+best_cpg_df <- best_cpg_df[complete.cases(best_cpg_df), ]
+
+p_value_best_cpg <- wilcox.test(beta_value ~ Tissue,
+                                data = best_cpg_df)$p.value
+
+ggplot(best_cpg_df, aes(x = Tissue, y = beta_value, color = Tissue)) +
+  geom_jitter(width = 0.12,
+              size = 2.5,
+              alpha = 0.75) +
+  stat_summary(fun = median,
+               geom = "point",
+               size = 5,
+               color = "black") +
+  scale_color_manual(values = c("Normal" = "steelblue3",
+                                "Tumour" = "palevioletred2")) +
+  labs(
+    title = paste("Methylation of", best_cpg),
+    subtitle = paste("Wilcoxon p-value =", signif(p_value_best_cpg, 3),
+                     "| R² = 0.8703"),
+    x = "Tissue type",
+    y = "Scaled beta value"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
 
 
 # Author: Narine Rani Salem
 # Small Logistic Regression with 3 CpGs
-
-
 ```{r}
+
 # Plot for logistic regression model with 3 CpGs
 # x-axis = logistic regression score from the three CpGs
 # y-axis = predicted probability of being tumour
@@ -3270,11 +3759,6 @@ subgroup_cpg_result <- subgroup_cpg_result[
 
 cat("\nTop subgroup-specific CpGs:\n")
 print(head(subgroup_cpg_result, 20))
-```
-
-```{r}
-sum(top_subgroup_cpgs %in% ano$CpG)
-sum(top_subgroup_cpgs %in% rownames(ano))
 ```
 
 ```{r}
