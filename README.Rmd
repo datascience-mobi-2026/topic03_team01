@@ -1055,6 +1055,12 @@ legend("topright",
 ```
 # The PCA plot shows whether tumour and normal samples separate.
 
+PCA of the most variable CpG sites showed a clear separation between tumour and normal samples. PC1 explained 56.9% of the total variance and separated normal samples from tumour samples, indicating that tissue status is the dominant source of methylation variation. Normal samples formed a compact cluster, whereas tumour samples were more widely dispersed, suggesting higher methylation heterogeneity within tumour samples.
+
+Biological interpretation:
+
+The clear separation between tumour and normal samples suggests that LUSC tumours have distinct DNA methylation profiles compared with normal lung tissue. The compact clustering of normal samples indicates relatively stable methylation patterns in healthy tissue, whereas the broader spread of tumour samples reflects epigenetic heterogeneity, likely caused by tumour-specific methylation changes, inter-patient variability, and differences in tumour biology.
+
 ```{r}
 # Tumour-only subgroup preparation
 
