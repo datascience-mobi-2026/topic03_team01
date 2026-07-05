@@ -1,22 +1,25 @@
 # topic03_team01
 
 # Data loading
+
 ```{r}
 # Ventsislava
-#setwd("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/Data_Analysis_LUSC")
-#meth <- read.csv("LUSC_methylation_data.csv",
-#                   row.names = 1,
- #                  header = TRUE,
-  #                 check.names = TRUE)
-#ano <- read.csv("CpG_annotation.csv",
-  #              row.names = 1,
-  #              header = TRUE,
-   #             check.names = TRUE)
-#sample_sheet <- read.csv("LUSC_sample_sheet.csv",
- #                        header = TRUE,
-  #                       stringsAsFactors = FALSE,
-   #                      check.names = TRUE)
+knitr::opts_knit$set(root.dir = "/Users/ventsislavakaneva/Documents/GitHub/topic03_team01")
 
+meth <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/LUSC_methylation_data.csv",
+                 row.names = 1,
+                 header = TRUE,
+                 check.names = TRUE)
+
+ano <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/CpG_annotation.csv",
+                row.names = 1,
+                header = TRUE,
+                check.names = TRUE)
+
+sample_sheet <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/LUSC_sample_sheet.csv",
+                         row.names = 1,
+                         header = TRUE,
+                         check.names = TRUE)
 ```
 
 ---
@@ -48,9 +51,9 @@
 ```{r}
 # Author: Narine Rani Salem
 
-meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -176,25 +179,6 @@ cat("beta_imputed:", dim(beta_imputed), "\n")
 cat("beta_scaled:", dim(beta_scaled), "\n")
 print(table(tissue_group))
 
-
-```
-
-```{r}
-# Data loading
-# Ventsislava
-#setwd("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/Data_Analysis_LUSC")
-#meth <- read.csv("LUSC_methylation_data.csv",
-#                   row.names = 1,
- #                  header = TRUE,
-  #                 check.names = TRUE)
-#ano <- read.csv("CpG_annotation.csv",
-  #              row.names = 1,
-  #              header = TRUE,
-   #             check.names = TRUE)
-#sample_sheet <- read.csv("LUSC_sample_sheet.csv",
- #                        header = TRUE,
-  #                       stringsAsFactors = FALSE,
-   #                      check.names = TRUE)
 
 ```
 
@@ -394,7 +378,7 @@ boxplot(beta_scaled,
         main = "Beta-value distributions after quantile normalization")
 ```
 Quantile normalization is used in order to make samples comparable.
-
+__________________________________________________
 # Outlier Detection
 **Authors: Ali Samet Binici & Ventsislava Valkova Kaneva**  
 **Date: 25.05.2026**
@@ -1754,7 +1738,7 @@ IRX4 -> TSG; Has been shown to silence its expression and promote tumour growth 
 -
 DMRTA2 -> TF involved in cell fate determination; Its hypermethylation in LUSC tumours has been associated with poor overall survival (https://pmc.ncbi.nlm.nih.gov/articles/PMC7815356/), consistent with epigenetic silencing of a developmentally regulated gene in tumour tissue. Strikingly, the exact CpG probe identified in our analysis (cg16732616) was independently reported among the top differentially methylated sites in high tumour mutation burden NSCLC (https://pmc.ncbi.nlm.nih.gov/articles/PMC6660715/), providing independent validation of our finding.
 -
-HOXD9 -> Hypermethylation has been identified as an enriched pathway in LUSC (https://www.sciencedirect.com/science/article/pii/S2589004223010908), though the specific functional role of HOXD9 methylation in LUSC requires further investigation
+HOXD9 -> The HOXD9 hypermethylation is a common epigenetic modification in thymic carcinoma and also one of the biomarkers that cpuld help to differentiate cholangiocarcinoma from other diseases (https://doi.org/10.3390/cells9071613), though the specific functional role of HOXD9 methylation in LUSC requires further investigation.
 -
 MCIDAS -> involved in cilia development, DNA regulation, and multiciliogenesis. While MCIDAS hypermethylation has been reported in colorectal cancer progression (https://www.mdpi.com/1422-0067/18/3/535), no studies to date have specifically investigated its methylation or functional role in LUSC.
 -
@@ -1769,8 +1753,7 @@ PAX6 -> TSG (https://doi.org/10.1038/s41598-018-23417-z); Hypermethylation has b
 sample_type <- ifelse(grepl("-01A-", colnames(beta_scaled)), "Tumour", "Normal")    # Check how many tumour and how many normal
 table(sample_type)
 
-heatmap_matrix <- beta_scaled[top20_dm$CpG, ]          # Extracting the top 20 CpGs from beta_scaled
-
+heatmap_matrix <- beta_scaled[top20_dm$CpG, ]                                       # Extracting the top 20 CpGs from beta_scaled
 col_order <- c(which(sample_type == "Tumour"), which(sample_type == "Normal"))      # Order columns: tumour first, then normal
 heatmap_matrix <- heatmap_matrix[, col_order]
 sample_type_ordered <- sample_type[col_order]
@@ -1780,14 +1763,21 @@ named_idx      <- !grepl("^cg", top20_gene_mapping$Gene)
 heatmap_matrix <- heatmap_matrix[named_idx, ]
 row_labels     <- top20_gene_mapping$Gene[named_idx]
 
-color_ramp <- colorRampPalette(c("lightblue", "darkseagreen1", "palevioletred2"))(100)  # blue = unmethylated, green = mid, pink = methylated
+color_ramp <- colorRampPalette(c("#332288", "white", "#D55E00"))(100)               # indigo = unmethylated, white = mid, vermillion = methylated
+
+# Updated sample bar colours to colorblind-friendly palette
+tumour_col <- "#56B4E9"
+normal_col <- "#0072F2"
+
+# Layout: main heatmap + scale bar side by side
+layout(matrix(c(1, 2), nrow = 1), widths = c(5, 1))
 
 # Plot heatmap
-par(mar = c(6, 8, 4, 6))
+par(mar = c(6, 8, 6, 2))
 image(t(heatmap_matrix),
       col   = color_ramp,
       axes  = FALSE,
-      main  = "Methylation of Top CpGs by Effect Size: Tumour vs Normal",
+      main  = "Methylation of Top CpGs by Effect Size:\nTumour vs Normal",
       xlab  = "")
 
 # Add sample type bar at bottom
@@ -1798,7 +1788,7 @@ axis(1, at = seq(0, 1, length.out = 60),
 mtext(side = 1,
       text = ifelse(sample_type_ordered == "Tumour", "|", "|"),
       at   = seq(0, 1, length.out = 60),
-      col  = ifelse(sample_type_ordered == "Tumour", "violetred","steelblue3" ),
+      col  = ifelse(sample_type_ordered == "Tumour", tumour_col, normal_col),
       line = 0.5,
       cex  = 1.5)
 
@@ -1813,18 +1803,41 @@ axis(2,
 abline(v = 28/60, col = "black", lwd = 2)
 
 # Legends
-legend("topright",
-       legend = c("Tumour", "Normal"),
-       fill   = c("violetred", "steelblue3"),
-       bty    = "n",
-       cex    = 0.8)
+mtext("Tumour", side = 1, at = 14/60, line = 2, col = tumour_col, cex = 0.9, font = 2)
+mtext("Normal", side = 1, at = 44/60, line = 2, col = normal_col, cex = 0.9, font = 2)
 
-legend("bottomright",
-       legend = c("High methylation", "Low methylation"),
-       fill   = c("palevioletred2", "lightblue"),
-       bty    = "n",
-       cex    = 0.8)
 
+# Scale bar panel
+par(mar = c(6, 1, 6, 4))
+
+## Scale bar as a vertical gradient
+scale_vals <- seq(0, 1, length.out = 100)
+image(x = 1,
+      y = scale_vals,
+      z = matrix(scale_vals, nrow = 1),
+      col  = color_ramp,
+      axes = FALSE,
+      xlab = "",
+      ylab = "")
+
+## Scale bar axis showing beta values 0, 0.5, 1
+axis(4,
+     at     = c(0, 0.5, 1),
+     labels = c("0.0", "0.5", "1.0"),
+     las    = 2,
+     cex.axis = 0.8)
+
+## Scale bar label
+mtext("Beta value", side = 4, line = 3, cex = 0.8)
+
+## Labels for hypo and hypermethylation at top and bottom of scale bar
+mtext("Hyper-",       side = 3, line = 2,    cex = 0.7, at = 1)
+mtext("methylated",   side = 3, line = 1,    cex = 0.7, at = 1)
+mtext("Hypo-",        side = 1, line = 0.5,  cex = 0.7, at = 1)
+mtext("methylated",   side = 1, line = 1.5,  cex = 0.7, at = 1)
+
+# Reset layout to default
+layout(1)
 
 ```
 While tumour samples show consistently high methylation across all loci, some heterogeneity is observed within normal samples, suggesting that methylation at these CpGs may vary in normal lung tissue and that hypermethylation in tumour represents an amplification of existing epigenetic variation rather than a completely de novo event.
@@ -2083,15 +2096,6 @@ This suggests that tumour separation along PC1 is driven by promoter-associated 
 ° North Shelf — 2–4kb upstream of a CpG island
 ° South Shelf — 2–4kb downstream of a CpG island
 ° Open Sea — >4kb from any CpG island, essentially isolated CpGs in the genome
-
-______________________________________________________________
-
-
-Hypo hyper bei tbx und trim methylated distriobution + plot 
-dm distribution 
-relevnte gene ploten also hypo hyper was die machen
-
-lasso regression
 
 --------------------------------------------------------------
 
