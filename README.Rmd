@@ -1026,6 +1026,18 @@ tissue_shapes <- c(Tumour = 19, Normal = 17, Other = 4)
 
 # Figure: PCA of tumor and normal samples
 
+tissue_colours <- c(
+  Tumour = "#D55E00",
+  Normal = "#332288",
+  Other = "grey60"
+)
+
+tissue_shapes <- c(
+  Tumour = 19,
+  Normal = 17,
+  Other = 4
+)
+
 plot(pca_tissue_scores$PC1, pca_tissue_scores$PC2,
      col = tissue_colours[as.character(pca_tissue_scores$Tissue)],
      pch = tissue_shapes[as.character(pca_tissue_scores$Tissue)],
@@ -1033,7 +1045,7 @@ plot(pca_tissue_scores$PC1, pca_tissue_scores$PC2,
      xlab = paste0("PC1 (", round(pca_variance[1], 1), "% variance)"),
      ylab = paste0("PC2 (", round(pca_variance[2], 1), "% variance)"),
      main = "PCA of tumour and normal samples")
-# Add tissue type legend
+
 legend("topright",
        legend = levels(droplevels(tissue_group)),
        col = tissue_colours[levels(droplevels(tissue_group))],
