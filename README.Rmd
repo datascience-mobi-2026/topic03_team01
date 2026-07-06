@@ -51,9 +51,9 @@ sample_sheet <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team
 ```{r}
 # Author: Narine Rani Salem
 
-#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -3314,42 +3314,141 @@ cat("(Use the LOO R² for reporting — it's the honest estimate)\n")
 **Author: Narine Rani Salem**  
 **Date: 28.06.2026**
 
+# Map selected CpG to nearest gene / promoter gene
+# Author: Narine Rani Salem
+
 ```{r}
-
-# Install and load ggplot2 if needed
-
-if (!requireNamespace("ggplot2", quietly = TRUE)) {
-  install.packages("ggplot2")
-}
-
-library(ggplot2)
-
-# Prepare dataframe for best CpG
-
 best_cpg <- "cg17508991"
 
-best_cpg_df <- data.frame(
-  beta_value = as.numeric(beta_logistic[best_cpg, ]),
-  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+# Get CpG position from annotation table
+best_cpg_chr <- as.character(ano[best_cpg, "Chromosome"])
+best_cpg_pos <- as.numeric(ano[best_cpg, "Start"])
+
+cat("\n=== CpG annotation for", best_cpg, "===\n")
+cat("Chromosome:", best_cpg_chr, "\n")
+cat("Position:", best_cpg_pos, "\n")
+
+# Make sure to read the GTF file again
+# Make start and end numeric
+gtf_genes$start <- as.numeric(gtf_genes$start)
+gtf_genes$end <- as.numeric(gtf_genes$end)
+
+# Extract gene names
+extract_gene_name <- function(attributes) {
+  m <- regexpr('gene_name "[^"]*"', attributes)
+  
+  if (m == -1) {
+    return(NA)
+  }
+  
+  gene_name <- regmatches(attributes, m)
+  gene_name <- gsub('gene_name "|"', '', gene_name)
+  
+  return(gene_name)
+}
+
+gtf_genes$gene_name <- sapply(gtf_genes$attributes, extract_gene_name)
+
+# Make chromosome names comparable
+best_cpg_chr_clean <- gsub("^chr", "", best_cpg_chr)
+gtf_genes$chr_clean <- gsub("^chr", "", as.character(gtf_genes$chr))
+
+# Keep genes on same chromosome
+same_chr_genes <- gtf_genes[gtf_genes$chr_clean == best_cpg_chr_clean, ]
+
+# Define transcription start site
+same_chr_genes$TSS <- ifelse(
+  same_chr_genes$strand == "+",
+  same_chr_genes$start,
+  same_chr_genes$end
 )
 
-best_cpg_df <- best_cpg_df[complete.cases(best_cpg_df), ]
+# Distance to transcription start site
+same_chr_genes$Distance_to_TSS <- abs(best_cpg_pos - same_chr_genes$TSS)
 
-# Violin plot
+# Check promoter/TSS1500 region
+promoter_hits <- same_chr_genes[
+  (
+    same_chr_genes$strand == "+" &
+      best_cpg_pos >= same_chr_genes$TSS - 1500 &
+      best_cpg_pos <= same_chr_genes$TSS
+  ) |
+    (
+      same_chr_genes$strand == "-" &
+        best_cpg_pos >= same_chr_genes$TSS &
+        best_cpg_pos <= same_chr_genes$TSS + 1500
+    ),
+]
 
+# Check gene body
+body_hits <- same_chr_genes[
+  same_chr_genes$start <= best_cpg_pos &
+    same_chr_genes$end >= best_cpg_pos,
+]
 
-ggplot(best_cpg_df, aes(x = Tissue, y = beta_value, fill = Tissue)) +
-  geom_violin(trim = FALSE, alpha = 0.7) +
-  geom_boxplot(width = 0.15,
-               outlier.shape = NA,
-               alpha = 0.6) +
-  geom_jitter(width = 0.08,
-              size = 2,
-              alpha = 0.6) +
-  scale_fill_manual(values = c("Normal" = "steelblue3",
-                               "Tumour" = "palevioletred2")) +
+# Pick final mapping
+if (nrow(promoter_hits) > 0) {
+  
+  promoter_hits <- promoter_hits[order(promoter_hits$Distance_to_TSS), ]
+  best_cpg_gene <- promoter_hits$gene_name[1]
+  relation <- "Promoter/TSS1500"
+  distance <- promoter_hits$Distance_to_TSS[1]
+  
+} else if (nrow(body_hits) > 0) {
+  
+  body_hits <- body_hits[order(body_hits$Distance_to_TSS), ]
+  best_cpg_gene <- body_hits$gene_name[1]
+  relation <- "Gene body"
+  distance <- body_hits$Distance_to_TSS[1]
+  
+} else {
+  
+  closest_gene <- same_chr_genes[order(same_chr_genes$Distance_to_TSS), ][1, ]
+  best_cpg_gene <- closest_gene$gene_name
+  relation <- "Closest gene"
+  distance <- closest_gene$Distance_to_TSS
+}
+
+# Final result table
+best_cpg_gene_mapping <- data.frame(
+  CpG = best_cpg,
+  Chromosome = best_cpg_chr,
+  Position = best_cpg_pos,
+  Gene = best_cpg_gene,
+  Relation = relation,
+  Distance_to_TSS = distance,
+  stringsAsFactors = FALSE
+)
+
+cat("\n=== Gene mapping for selected CpG ===\n")
+print(best_cpg_gene_mapping, row.names = FALSE)
+```
+  
+
+```{r}
+# Violin plot with Option 4 colours: Indigo -> White -> Vermillion
+# Gene label for plot title
+best_cpg_gene <- "HCK"
+p <- ggplot(best_cpg_df, aes(x = Tissue, y = beta_value, fill = Tissue)) +
+  geom_violin(trim = FALSE, alpha = 0.7, colour = "black") +
+  geom_boxplot(
+    width = 0.15,
+    outlier.shape = NA,
+    alpha = 0.6,
+    colour = "black"
+  ) +
+  geom_jitter(
+    width = 0.08,
+    size = 2,
+    alpha = 0.6,
+    colour = "black"
+  ) +
+  scale_fill_manual(values = c(
+    "Normal" = "#332288",
+    "Tumour" = "#D55E00"
+  )) +
   labs(
-    title = paste("Methylation of", best_cpg, "by tissue type"),
+    title = paste("Methylation of", best_cpg_gene, "by tissue type"),
     subtitle = "Training R² = 0.8703; Leave-one-out CV R² = 0.8637",
     x = "Tissue type",
     y = "Scaled beta value"
@@ -3359,8 +3458,21 @@ ggplot(best_cpg_df, aes(x = Tissue, y = beta_value, fill = Tissue)) +
     plot.title = element_text(face = "bold", size = 14),
     legend.position = "none"
   )
-```
 
+p
+```
+  
+```{r}  
+# Save plot directly to Desktop as PDF
+
+ggsave(
+  filename = "C:/Users/Lenovo/Desktop/HCK_methylation_violin_plot.pdf",
+  plot = p,
+  width = 8,
+  height = 5,
+  units = "in"
+)
+```
 ## ECDF plot of best CpG
 **Author: Narine Rani Salem**  
 **Date: 28.06.2026**
