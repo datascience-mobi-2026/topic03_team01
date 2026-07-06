@@ -1849,15 +1849,15 @@ axis(4,
 mtext("Beta value", side = 4, line = 3, cex = 0.8)
 
 ## Labels for hypo and hypermethylation at top and bottom of scale bar
-mtext("Hyper-",       side = 3, line = 2,    cex = 0.7, at = 1)
-mtext("methylated",   side = 3, line = 1,    cex = 0.7, at = 1)
-mtext("Hypo-",        side = 1, line = 0.5,  cex = 0.7, at = 1)
-mtext("methylated",   side = 1, line = 1.5,  cex = 0.7, at = 1)
+mtext("Fully",       side = 3, line = 2,    cex = 0.7, at = 1)
+mtext("Methylated",   side = 3, line = 1,    cex = 0.7, at = 1)
+mtext("Unmethylated",        side = 1, line = 0.5,  cex = 0.7, at = 1)
 
 # Reset layout to default
 layout(1)
 
 ```
+
 While tumour samples show consistently high methylation across all loci, some heterogeneity is observed within normal samples, suggesting that methylation at these CpGs may vary in normal lung tissue and that hypermethylation in tumour represents an amplification of existing epigenetic variation rather than a completely de novo event.
 ---
 ```{r}
