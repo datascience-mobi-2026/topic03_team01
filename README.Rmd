@@ -4508,7 +4508,7 @@ volcano_data$Significant <- volcano_data$FDR < 0.05 &
 plot(volcano_data$Delta_beta_group2_minus_group1,
      -log10(volcano_data$p_value),
      pch = 19,
-     col = ifelse(volcano_data$Significant, "palevioletred1", "grey70"),
+     col = ifelse(volcano_data$Significant, "#D55E00", "grey40"),
      xlab = "Delta beta (subgroup 2 - subgroup 1)",
      ylab = "-log10(p-value)",
      main = "Subgroup-associated methylation differences")
@@ -4517,22 +4517,25 @@ abline(v = c(-0.2, 0.2), col = "grey40", lty = 2)
 abline(h = -log10(0.05), col = "grey40", lty = 2)
 abline(v = 0, col = "black", lty = 2)
 
-top_labels <- head(volcano_data$CpG[order(volcano_data$p_value)], 5)
-text(volcano_data$Delta_beta_group2_minus_group1[
-       volcano_data$CpG %in% top_labels],
-     -log10(volcano_data$p_value[
-       volcano_data$CpG %in% top_labels]),
-     labels = volcano_data$CpG[volcano_data$CpG %in% top_labels],
-     pos = 3,
+# Label only the top 3 CpGs and stagger the label positions
+top_labels <- head(volcano_data$CpG[order(volcano_data$p_value)], 3)
+label_data <- volcano_data[volcano_data$CpG %in% top_labels, ]
+
+label_data <- label_data[order(label_data$p_value), ]
+
+text(label_data$Delta_beta_group2_minus_group1,
+     -log10(label_data$p_value),
+     labels = label_data$CpG,
+     pos = c(2, 4, 1),
+     offset = c(0.8, 0.8, 1.2),
      cex = 0.7)
 
 legend("topright",
        legend = c("FDR < 0.05 and |delta beta| > 0.2", "Not significant"),
-       col = c("palevioletred1", "grey70"),
+       col = c("#D55E00", "grey40"),
        pch = 19,
        bty = "n",
        cex = 0.8)
-
 
 # Boxplot for the strongest subgroup-associated CpG
 top_cpg <- subgroup_500_ttest_results$CpG[1]
@@ -4563,6 +4566,194 @@ mtext(
   line = 0.3,
   cex = 0.8
 )
+```
+```{r}
+# Volcano-style plot for all 500 subgroup CpGs with CpG-to-gene labels
+
+volcano_data <- subgroup_500_ttest_results
+volcano_data$Significant <- volcano_data$FDR < 0.05 &
+  abs(volcano_data$Delta_beta_group2_minus_group1) > 0.2
+
+# Select top labelled CpGs
+top_labels <- head(volcano_data$CpG[order(volcano_data$p_value)], 3)
+label_data <- volcano_data[volcano_data$CpG %in% top_labels, ]
+label_data <- label_data[order(label_data$p_value), ]
+
+# Load GTF annotation if it is not already loaded
+if (!exists("gtf")) {
+  gtf_path <- "Data_Analysis_LUSC/gencode.v19.annotation.gtf"
+
+  if (!file.exists(gtf_path)) {
+    gtf_path <- "gencode.v19.annotation.gtf"
+  }
+
+  if (!file.exists(gtf_path)) {
+    stop("GTF file not found. Please check the path to gencode.v19.annotation.gtf.")
+  }
+
+  gtf <- read.table(gtf_path,
+                    sep = "\t",
+                    quote = "",
+                    comment.char = "#",
+                    stringsAsFactors = FALSE)
+}
+
+# Format GTF columns
+colnames(gtf) <- c(
+  "chr", "source", "feature", "start", "end",
+  "score", "strand", "frame", "attributes"
+)
+
+# Extract gene rows
+gtf_genes <- gtf[gtf$feature == "gene", ]
+
+gtf_genes$gene_name <- sub(
+  '.*gene_name "([^"]+)".*',
+  "\\1",
+  gtf_genes$attributes
+)
+
+# Map CpG to overlapping gene
+map_cpg_to_gene <- function(cpg) {
+  cpg_chr <- ano[cpg, "Chromosome"]
+  cpg_pos <- ano[cpg, "Start"]
+
+  overlapping_genes <- gtf_genes[
+    gtf_genes$chr == cpg_chr &
+      gtf_genes$start <= cpg_pos &
+      gtf_genes$end >= cpg_pos,
+  ]
+
+  if (nrow(overlapping_genes) == 0) {
+    return(NA_character_)
+  }
+
+  paste(unique(overlapping_genes$gene_name), collapse = "; ")
+}
+
+label_data$Gene <- vapply(label_data$CpG, map_cpg_to_gene, character(1))
+
+# Label with gene name if available, otherwise CpG ID
+label_data$Plot_label <- ifelse(
+  is.na(label_data$Gene),
+  label_data$CpG,
+  paste0(label_data$CpG, " / ", label_data$Gene)
+)
+
+print(label_data[, c(
+  "CpG",
+  "Gene",
+  "Delta_beta_group2_minus_group1",
+  "p_value",
+  "FDR"
+)])
+```
+```{r}
+# Assign one best gene per CpG using nearest TSS
+
+if (!exists("gtf_genes")) {
+  colnames(gtf) <- c(
+    "chr", "source", "feature", "start", "end",
+    "score", "strand", "frame", "attributes"
+  )
+
+  gtf_genes <- gtf[gtf$feature == "gene", ]
+
+  gtf_genes$gene_name <- sub(
+    '.*gene_name "([^"]+)".*',
+    "\\1",
+    gtf_genes$attributes
+  )
+
+  gtf_genes$gene_type <- sub(
+    '.*gene_type "([^"]+)".*',
+    "\\1",
+    gtf_genes$attributes
+  )
+}
+
+gtf_genes$TSS <- ifelse(gtf_genes$strand == "+",
+                        gtf_genes$start,
+                        gtf_genes$end)
+
+map_cpg_to_nearest_tss_gene <- function(cpg) {
+  cpg_chr <- ano[cpg, "Chromosome"]
+  cpg_pos <- ano[cpg, "Start"]
+
+  genes_same_chr <- gtf_genes[gtf_genes$chr == cpg_chr, ]
+
+  if (nrow(genes_same_chr) == 0) {
+    return(data.frame(
+      CpG = cpg,
+      Best_gene = NA,
+      Gene_type = NA,
+      Distance_to_TSS = NA
+    ))
+  }
+
+  genes_same_chr$Distance_to_TSS <- abs(genes_same_chr$TSS - cpg_pos)
+
+  # Prefer protein-coding genes if they are among the closest candidates
+  min_distance <- min(genes_same_chr$Distance_to_TSS, na.rm = TRUE)
+  closest_genes <- genes_same_chr[
+    genes_same_chr$Distance_to_TSS == min_distance,
+  ]
+
+  if ("protein_coding" %in% closest_genes$gene_type) {
+    closest_genes <- closest_genes[closest_genes$gene_type == "protein_coding", ]
+  }
+
+  best_gene <- closest_genes[1, ]
+
+  data.frame(
+    CpG = cpg,
+    Best_gene = best_gene$gene_name,
+    Gene_type = best_gene$gene_type,
+    Distance_to_TSS = best_gene$Distance_to_TSS
+  )
+}
+
+best_gene_mapping <- do.call(
+  rbind,
+  lapply(label_data$CpG, map_cpg_to_nearest_tss_gene)
+)
+
+print(best_gene_mapping)
+```
+```{r}
+
+# Use CpG ID plus nearest-TSS gene as plot label
+
+label_data$Plot_label <- paste0(
+  label_data$Best_gene
+)
+
+# Plot volcano
+plot(volcano_data$Delta_beta_group2_minus_group1,
+     -log10(volcano_data$p_value),
+     pch = 19,
+     col = ifelse(volcano_data$Significant, "#D55E00", "grey40"),
+     xlab = "Delta beta (subgroup 2 - subgroup 1)",
+     ylab = "-log10(p-value)",
+     main = "Subgroup-associated methylation differences")
+
+abline(v = c(-0.2, 0.2), col = "grey40", lty = 2)
+abline(h = -log10(0.05), col = "grey40", lty = 2)
+abline(v = 0, col = "black", lty = 2)
+
+text(label_data$Delta_beta_group2_minus_group1,
+     -log10(label_data$p_value),
+     labels = label_data$Plot_label,
+     pos = c(2, 4, 1),
+     offset = c(0.8, 0.8, 1.2),
+     cex = 0.6)
+
+legend("topright",
+       legend = c("FDR < 0.05 and |delta beta| > 0.2", "Not significant"),
+       col = c("#D55E00", "grey40"),
+       pch = 19,
+       bty = "n",
+       cex = 0.8)
 ```
 Interpretation Volcano Plot: The volcano-style plot visualizes CpG-wise methylation differences between the two tumour subgroups. Most significant CpGs were located on the negative delta beta side, indicating higher methylation in subgroup 1 compared with subgroup 2. In total, several CpGs showed both statistical significance and biologically relevant effect sizes, supporting the presence of distinct methylation patterns between the tumour subgroups. The strongest subgroup-associated CpGs included cg23192683, cg16876647, and cg19963025. Since these CpGs were also used for subgroup discovery, this analysis should be interpreted as a characterization of subgroup-driving methylation differences rather than independent validation.
 
