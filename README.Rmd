@@ -2555,6 +2555,8 @@ for (gene in c("TBX4", "TRIM15")) {
 # Author: Ali Samet Binici
 # For each gene, plot beta values of significant CpGs in tumour vs normal.
 
+pdf("TBX4_TRIM15_boxplot.pdf", width = 10, height = 6)
+
 par(mfrow = c(1, 2))
 
 for (gene in c("TBX4", "TRIM15")) {
@@ -2577,15 +2579,30 @@ for (gene in c("TBX4", "TRIM15")) {
   
   boxplot(Beta ~ Group,
           data    = plot_data,
-          col     = c("palevioletred1", "steelblue"),
+          col     = c("#D55E00", "#332288"),
           outline = FALSE,
           main    = paste(gene, "— CpG methylation"),
           xlab    = "",
           ylab    = "Beta-value",
-          ylim    = c(0, 1))
+          ylim    = c(0, 1.15))
+  sample_medians_t <- apply(beta_gene[, substr(colnames(beta_gene), 14, 15) == "01"], 2, median, na.rm = TRUE)
+sample_medians_n <- apply(beta_gene[, substr(colnames(beta_gene), 14, 15) == "11"], 2, median, na.rm = TRUE)
+
+p_val <- wilcox.test(sample_medians_t, sample_medians_n)$p.value
+
+stars <- ifelse(p_val < 0.001, "***",
+         ifelse(p_val < 0.01,  "**",
+         ifelse(p_val < 0.05,  "*", "ns")))
+
+ lines(c(1, 2), c(1.05, 1.05), lwd = 1.2)
+  lines(c(1, 1), c(1.03, 1.05), lwd = 1.2)
+  lines(c(2, 2), c(1.03, 1.05), lwd = 1.2)
+  text(1.5, 1.08, labels = stars, cex = 1.2)
 }
 
 par(mfrow = c(1, 1))
+
+dev.off()
 ```
 TBX4 shows markedly higher methylation in tumour samples (median beta ~0.6) 
 compared to normal samples (median beta ~0.25), indicating strong hypermethylation 
