@@ -282,6 +282,8 @@ cat("Retention rate       :",
     round(nrow(beta_filtered) / nrow(meth) * 100, 1), "%\n")
 ```
 
+___________________________________________________
+
 # Normalization
 **Autor: Ventsislava Valkova Kaneva**
 **Date: 24.05.2026**
@@ -300,7 +302,7 @@ boxplot(beta_filtered,
 Since the dataset consists of already processed (TCGA-like) beta-values, further distributional normalization (e.g., quantile normalization) is not applied at this stage.
 Such transformations could artificially remove biologically meaningful variation, particularly in cancer methylation data where global methylation shifts are expected. Simple scaling will be done after imputation.
 
-# Missing Value Check
+## Missing Value Check
 **Author: Ventsislava Valkova Kaneva**
 **Date: 25.05.2026**
 
@@ -378,6 +380,7 @@ boxplot(beta_scaled,
         main = "Beta-value distributions after quantile normalization")
 ```
 Quantile normalization is used in order to make samples comparable.
+
 __________________________________________________
 # Outlier Detection
 **Authors: Ali Samet Binici & Ventsislava Valkova Kaneva**  
@@ -812,6 +815,8 @@ table(sample_type)
 head(colnames(beta_scaled))
 head(sample_sheet$TCGA.ID)
 ```
+
+
 ```{r}
 #Author: Ventsislava Valkova Kaneva
 
@@ -846,8 +851,8 @@ pheatmap(
   angle_col = 90,
   show_rownames = FALSE  
 )
-
 ```
+
 The correlation heatmap based on the 500 most variable CpG sites reveals distinct patterns of DNA methylation similarity among samples.
 
  * Normal tissue samples show high internal correlation, indicating consistent and stable methylation profiles across healthy lung tissues.
@@ -856,7 +861,7 @@ The correlation heatmap based on the 500 most variable CpG sites reveals distinc
 
  * Tumor and normal samples are largely separated based on global methylation profiles, although partial overlap between groups indicates variability in tumor epigenetic states.
  
----
+_________________________________________________
 
 # Density Plot & Methylation Variability
 **Author: Ali Samet Binici**
@@ -1210,6 +1215,7 @@ if (best_silhouette < 0.25 || subgroup_p_value >= 0.05) {
   cat("Interpretation: there is strong, statistically supported subgroup structure.\n")
 }
 ```
+_____________________________________________
 
 ## Additional analysis of tumour subgroups
 **Author: Sarah Catherina Voelmecke Segovia**  
@@ -1554,13 +1560,21 @@ _____________________________________________________
 
 ## Converting ß-values to M-values
 
+M-values are logit-transformed beta values that are more statistically valid for differential methylation analysis as they are approximately normally distributed.
+
 ```{r}
 # Auhtor: Ventsislava Valkova Kaneva
 
 m_values <- log2((beta_imputed + 1e-6) / (1 - beta_imputed + 1e-6))           # +1e-6 is added to ensure no infinite values are present
 ```
 
+This chunk applies a logit transformation to the imputed beta matrix. A small offset of 1e-6 is added to both the numerator and denominator to avoid log(0) errors at the boundary values of 0 and 1, which would otherwise produce infinite M-values.
+
+------
+
 ## CpG-wise t-test 
+
+To identify differentially methylated CpG sites between tumour and normal samples, a CpG-wise two-sample t-test is applied across all probes in the M-value matrix.
 
 ```{r}
 # Auhtor: Ventsislava Valkova Kaneva
@@ -1569,6 +1583,9 @@ p_values <- apply(m_values, 1, function(cpg) {
   t.test(cpg ~ sample_type)$p.value
 })
 ```
+
+This chunk iterates over every row of the M-value matrix (one row per CpG probe) and performs a Welch two-sample t-test comparing M-values between tumour and normal samples.
+-------
 
 ## Testing correction using Benjamini-Hochberg False Discorvery rate control
 
@@ -1580,8 +1597,11 @@ p_adj <- p.adjust(p_values, method = "BH")
 
 Since methylation analysis involves testing hundreds of thousands of CpG sites independently, multiple testing correction is required to control for false positives. 
 The Benjamini–Hochberg procedure is applied to adjust p-values by controlling the false discovery rate (FDR), which limits the expected proportion of falsely declared significant CpGs among all significant results.
+--------
 
 ## Effect size
+
+Delta beta is calculated as the difference in mean beta values between tumour and normal samples, providing a biologically interpretable measure of effect size. Results are combined into a single dataframe and filtered to retain only statistically and biologically significant CpG sites.
 
 ```{r}
 # Auhtor: Ventsislava Valkova Kaneva
@@ -1608,6 +1628,8 @@ dm_sig <- dm_results[
 ]
 ```
 
+A delta beta of 0.2 corresponds directly to a 20 percentage point difference in methylation between groups. The significance threshold of FDR < 0.05 and |Δβ| > 0.2 filters for CpGs that are both statistically significant and biologically meaningful, reducing the risk of retaining sites with negligible effect sizes.
+---------
 
 ## Basic summary (for overview)
 
@@ -1618,8 +1640,13 @@ cat("Total significant CpGs:", nrow(dm_sig), "\n")
 cat("Hypermethylated:", sum(dm_sig$delta_beta > 0), "\n")
 cat("Hypomethylated:", sum(dm_sig$delta_beta < 0), "\n")
 ```
+--------
 
 ## Valcano plot 
+
+### Gene Annotation
+
+To enable biological interpretation of the most differentially methylated CpGs, gene coordinates were extracted from the GENCODE v19 genome annotation. This allows CpG sites to be mapped to overlapping genes for downstream analysis.
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
@@ -1646,6 +1673,9 @@ extract_gene_name <- function(attributes) {
 gtf_genes$gene_name <- sapply(gtf_genes$attributes, extract_gene_name)
 ```
 
+### Plotting the volcano plot
+
+To visualise genome-wide differential methylation, a volcano plot was generated showing both the magnitude of methylation change (Δβ) and statistical significance (FDR). The top 20 CpGs with the largest effect sizes were highlighted and mapped to overlapping genes for biological interpretation.
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
@@ -1730,6 +1760,11 @@ Tumour and normal samples show widespread differential methylation, with a large
 Each dot represents one CpG, with grey dots indicating non-significant CpGs, pink dots hypermethylated CpGs and blue dots hypomethylated CpGs in tumour relative to normal tissue. The dashed horizontal line marks the significance threshold (FDR = 0.05) and the dashed vertical line marks zero effect. 
 
 The top 20 CpGs with the largest effect size (delta beta) are highlighted in red, all of which are hypermethylated in tumour samples. These represent the most biologically meaningful methylation changes and are investigated further below.
+-----------------
+
+## Identification of Genes Corresponding to Top CpGs
+
+To facilitate biological interpretation, the top 20 differentially methylated CpGs were mapped to overlapping genes using genomic coordinates. Their chromosomal position, CpG island relationship, and methylation effect size (Δβ) were subsequently summarised.
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
@@ -1748,6 +1783,7 @@ top20_anno <- top20_anno[, c("Gene", "Chromosome", "Start", "CGI.Relation", "del
 print(top20_anno, row.names = FALSE)
 
 ```
+
 Of the top 20 CpGs by effect size, 15 are located within CpG islands and 5 in shore regions. The named genes TFAP2B, IRX4, DMRTA2, HOXD9, MCIDAS, and PAX6 all show strong island hypermethylation (delta beta > 0.55), consistent with epigenetic silencing of promoter-associated regulatory genes in LUSC. Notably, DMRTA2 is represented by two independent CpGs, strengthening the evidence for its silencing.
 
 TFAP2B -> TF; correlation between lower expression and advanced cancers (https://doi.org/10.3390/cells12040667)
@@ -1761,8 +1797,11 @@ HOXD9 -> The HOXD9 hypermethylation is a common epigenetic modification in thymi
 MCIDAS -> involved in cilia development, DNA regulation, and multiciliogenesis. While MCIDAS hypermethylation has been reported in colorectal cancer progression (https://www.mdpi.com/1422-0067/18/3/535), no studies to date have specifically investigated its methylation or functional role in LUSC.
 -
 PAX6 -> TSG (https://doi.org/10.1038/s41598-018-23417-z); Hypermethylation has been directly linked to poor prognosis in NSCLC, correlating with advanced tumour stage and reduced overall survival (https://pmc.ncbi.nlm.nih.gov/articles/PMC4637690/)
+---------
 
-## Visualization
+## Heatmap of Top Differentially Methylated CpGs
+
+To visualise methylation patterns across samples, a heatmap was generated for the top differentially methylated CpGs. Samples were ordered by tissue type (tumour and normal), and only CpGs mapping to annotated genes were displayed to facilitate biological interpretation.
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
@@ -1858,8 +1897,10 @@ layout(1)
 
 ```
 
-While tumour samples show consistently high methylation across all loci, some heterogeneity is observed within normal samples, suggesting that methylation at these CpGs may vary in normal lung tissue and that hypermethylation in tumour represents an amplification of existing epigenetic variation rather than a completely de novo event.
----
+The heatmap shows consistently high methylation across the selected CpGs in tumour samples, whereas normal samples exhibit greater variability. This pattern suggests that hypermethylation in LUSC reflects amplification of existing epigenetic variation rather than the emergence of entirely novel methylation states.
+______________________________________
+
+
 ```{r}
 # Author: Narine Rani Salem
 
@@ -2039,7 +2080,9 @@ __________________________________________
 ***Author: Ventsislava Valkova Kaneva***
 ***Date: 16.06.2026***
 
-# Where do differential methylation events occur in the genome?
+# CpG Island Distribution of Differentially Methylated CpGs
+
+To investigate the genomic context of differential methylation, the CpG island relationship of significant CpGs and the top 20 CpGs by effect size was summarised.
 
 ```{r}
 # Auhtor: Ventsislava Valkova Kaneva
@@ -2053,9 +2096,12 @@ table(sig_cgi)
 prop.table(table(sig_cgi))
 ```
 
-Tumour separation is driven by promoter-associated CpGs, but overall methylation changes are dominated by non-promoter regions.
+The distribution of CpG island annotations was tabulated for both all significant CpGs and the top 20 CpGs. These summaries provide the basis for comparing the genomic locations of the strongest methylation changes.
+---------
 
-## Barplot to show differences
+## Comparison of CpG Island Distributions
+
+To compare the genomic distribution of the strongest methylation changes with the overall significant CpG set, the relative frequencies of CpG island annotations were visualised as a grouped barplot.
 
 ```{r}
 # Auhtor: Ventsislava Valkova Kaneva
@@ -2103,19 +2149,19 @@ legend("topright",
        fill   = c("palevioletred1", "darkseagreen"),
        bty    = "n")
 ```
-CpG island distribution of the top 20 PC1-driving CpGs (pink) compared to all statistically significant CpGs (green). The PC1 drivers are strongly enriched in CpG islands (75% vs 23%), whereas the broader significant set is dominated by Open Sea regions (47% vs ~0%). 
 
-This suggests that tumour separation along PC1 is driven by promoter-associated CpG island methylation, while the majority of significant CpGs reflect diffuse, non-regulatory methylation changes.
+CpG island distribution of the top 20 CpGs with the largest methylation differences (pink) compared with all statistically significant CpGs (green). The top 20 CpGs are strongly enriched in CpG islands (75% vs. 23%), whereas the broader set of significant CpGs is predominantly located in Open Sea regions (47% vs. ~0%). 
+
+This suggests that the largest methylation changes occur preferentially at promoter-associated CpG islands, whereas genome-wide differential methylation is more broadly distributed across non-promoter regions.
 
 -> Legend:
-° Island — sits directly within a CpG island 
-° North Shore — within 2kb upstream of a CpG island
-° South Shore — within 2kb downstream of a CpG island
-° North Shelf — 2–4kb upstream of a CpG island
-° South Shelf — 2–4kb downstream of a CpG island
-° Open Sea — >4kb from any CpG island, essentially isolated CpGs in the genome
-
---------------------------------------------------------------
+° CpG Island – located within a CpG island.
+° North Shore – within 2 kb upstream of a CpG island.
+° South Shore – within 2 kb downstream of a CpG island.
+° North Shelf – 2–4 kb upstream of a CpG island.
+° South Shelf – 2–4 kb downstream of a CpG island.
+° Open Sea – more than 4 kb from any CpG island.
+____________________________________________________________
 
 ## Proper clustering of the heatmap CpGs
 **Author: Sarah Catherina Voelmecke Segovia**  
@@ -2651,7 +2697,6 @@ TRIM15 shows a mixed but predominantly hypomethylated pattern — 7 out of 10
 significant CpGs are hypomethylated in tumour samples, while 3 are hypermethylated. 
 This suggests loss of methylation at TRIM15 in tumour tissue, which may reflect 
 disruption of gene regulation rather than silencing.
->>>>>>> 680cbfaa8460aef7051807953703b243a87c7991
 
 
 # Author: Narine Rani Salem
