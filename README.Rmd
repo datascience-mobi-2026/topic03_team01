@@ -344,7 +344,7 @@ This is a very low missingness rate, therefore, simple median imputation is appr
 ## Simple Imputation
 
 ```{r}
-# Auhtor: Ventsislava Valkova Kaneva 
+# Author: Ventsislava Valkova Kaneva 
 
 plot(density(as.vector(as.matrix(beta_filtered)), na.rm = TRUE),
      main = "Global beta-value distribution",
@@ -644,8 +644,7 @@ hist(beta_values_sample,
      xlab = "Beta-value",
      ylab = "Frequency")
 ```
-
-The histogram shows the distribution of methylation beta-values after probe filtering. The distribution is expected to be bimodal, with many CpG sites showing either low or high methylation values.
+The histogram shows the distribution of methylation beta-values after probe filtering. The distribution is bimodal, with many CpG sites showing either low or high methylation values.
 
 ## Distribution Analysis by Sample Type
 
@@ -957,6 +956,7 @@ print(table(tissue_group))
 # This output shows how many tumour, normal, and other samples are included.
 
 ```{r}
+# Author: Sarah Catherina Völmecke Segovia & Narine Rani Salem
 # PCA preparation - Tumor vs. Normal (using the most variable CpG sites)
 
 # First, calculate CpG variance across all samples.
@@ -984,7 +984,7 @@ tissue_shapes <- c(Tumour = 19, Normal = 17, Other = 4)
 For PCA, we selected the 500 most variable CpG sites across all samples, because highly variable CpGs are most informative for separating samples. The methylation matrix was transposed so that PCA was performed on samples rather than CpG sites. PC1 and PC2 scores were then extracted and combined with tumour/normal labels for visualization.
 
 ```{r}
-
+# Author: Sarah Catherina Völmecke Segovia & Narine Rani Salem
 # Figure: PCA of tumor and normal samples
 # This chunk visualizes the PCA results. Each point represents one sample, with colour and shape indicating tissue type. The x- and y-axes show PC1 and PC2, including how much methylation variance they explain. This allows us to see whether tumour and normal samples separate based on their methylation profiles.
 
@@ -1026,6 +1026,7 @@ Biological interpretation:
 The clear separation between tumour and normal samples suggests that LUSC tumours have distinct DNA methylation profiles compared with normal lung tissue. The compact clustering of normal samples indicates relatively stable methylation patterns in healthy tissue, whereas the broader spread of tumour samples reflects epigenetic heterogeneity, likely caused by tumour-specific methylation changes, inter-patient variability, and differences in tumour biology.
 
 ```{r}
+# Author: Sarah Catherina Völmecke Segovia & Narine Rani Salem
 # Tumour-only subgroup preparation
 
 #Tumour subgroup analysis was based on the 500 most variable CpG sites among tumour samples, rather than on all CpGs. This filtering step was used to focus the clustering on CpGs that can distinguish methylation heterogeneity within tumour samples.
@@ -1076,7 +1077,7 @@ This section performs tumour-only subgroup discovery. First, only tumour samples
 A Pearson correlation-based distance matrix is calculated to measure how similar or different tumour samples are from each other. Hierarchical clustering is then used to group samples based on these methylation similarities. To decide how many tumour subgroups are most appropriate, different subgroup numbers are tested and evaluated using mean silhouette width. The number of subgroups with the highest silhouette score is selected, and each tumour sample is assigned to a methylation-derived tumour subgroup.
 
 ```{r}
-
+# Author: Sarah Catherina Völmecke Segovia & Narine Rani Salem
 #Figure: Evidence for tumour subgroup structure (Best number of tumour subgroups)
 
 plot(candidate_k, mean_silhouette,
@@ -1100,7 +1101,7 @@ _____________________________________________
 This section adds follow-up analyses to the existing tumour subgroup section.
 
 ```{r tumour-subgroup-additional-checks}
-
+# Author: Sarah Catherina Voelmecke Segovia
 # Check that the tumour subgroup objects from the previous section exist.
 
 required_subgroup_objects <- c(
@@ -1137,7 +1138,7 @@ This chunk checks that all objects from the tumour subgroup clustering step are 
 
 
 ```{r tumour-subgroup-sample-composition}
-
+# Author: Sarah Catherina Voelmecke Segovia
 # Check whether the tumour subgroups differ in available sample characteristics.This uses the existing sample_sheet object if it is available.
 
 if (exists("sample_sheet")) {
@@ -1204,7 +1205,7 @@ This chunk checks whether the tumour subgroups are explained by available sample
 The tumour subgroup annotation table was used as a quality-control step to check whether the methylation-derived tumour subgroups were simply explained by available sample characteristics. No clear association was observed between subgroup assignment and gender or race (Fisher's exact test p = 1 for both). However, many annotation values were missing, so this result should be interpreted cautiously. Overall, the subgroup structure does not appear to be driven by these available demographic variables.
 
 ```{r tumour-subgroup-methylation-summary}
-
+# Author: Sarah Catherina Voelmecke Segovia
 # Summarise methylation levels by tumour subgroup using the selected variable CpGs.
 
 subgroup_methylation_summary <- data.frame(
@@ -1243,7 +1244,7 @@ Across the selected variable CpGs used for tumour subgroup clustering, tumour su
 Biologically, the higher mean methylation in tumour subgroup 1 may indicate a more hypermethylated tumour profile, potentially reflecting stronger epigenetic repression of regulatory regions or tumour suppressor-associated CpGs. This could suggest molecular heterogeneity among tumour samples. However, because subgroup 1 contains only six samples and the silhouette analysis showed weak separation (see below), this pattern should be interpreted as exploratory rather than as evidence for a robust biological subtype.
 
 ```{r tumour-subgroup-cpg-summary}
-
+# Author: Sarah Catherina Voelmecke Segovia
 # Identify selected tumour CpGs with the largest methylation differences between the data-derived tumour subgroups.
 
 if (length(levels(tumour_subgroup_aligned)) >= 2) {
@@ -1282,7 +1283,7 @@ _____________________________________________________
 M-values are logit-transformed beta values that are more statistically valid for differential methylation analysis as they are approximately normally distributed.
 
 ```{r}
-# Auhtor: Ventsislava Valkova Kaneva
+# Author: Ventsislava Valkova Kaneva
 
 m_values <- log2((beta_imputed + 1e-6) / (1 - beta_imputed + 1e-6))           # +1e-6 is added to ensure no infinite values are present
 ```
@@ -1296,7 +1297,7 @@ This chunk applies a logit transformation to the imputed beta matrix. A small of
 To identify differentially methylated CpG sites between tumour and normal samples, a CpG-wise two-sample t-test is applied across all probes in the M-value matrix.
 
 ```{r}
-# Auhtor: Ventsislava Valkova Kaneva
+# Author: Ventsislava Valkova Kaneva
 
 p_values <- apply(m_values, 1, function(cpg) {
   t.test(cpg ~ sample_type)$p.value
@@ -1306,7 +1307,7 @@ p_values <- apply(m_values, 1, function(cpg) {
 This chunk iterates over every row of the M-value matrix (one row per CpG probe) and performs a Welch two-sample t-test comparing M-values between tumour and normal samples.
 -------
 
-## Testing correction using Benjamini-Hochberg False Discorvery rate control
+## Testing correction using Benjamini-Hochberg False Discovery rate control
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
@@ -1323,7 +1324,7 @@ The Benjamini–Hochberg procedure is applied to adjust p-values by controlling 
 Delta beta is calculated as the difference in mean beta values between tumour and normal samples, providing a biologically interpretable measure of effect size. Results are combined into a single dataframe and filtered to retain only statistically and biologically significant CpG sites.
 
 ```{r}
-# Auhtor: Ventsislava Valkova Kaneva
+# Author: Ventsislava Valkova Kaneva
 
 mean_tumor <- rowMeans(beta_imputed[, sample_type == "Primary solid Tumor"])
 mean_normal <- rowMeans(beta_imputed[, sample_type == "Solid Tissue Normal"])
@@ -1361,7 +1362,7 @@ cat("Hypomethylated:", sum(dm_sig$delta_beta < 0), "\n")
 ```
 --------
 
-## Valcano plot 
+## Volcano plot 
 
 ### Gene Annotation
 
@@ -1636,8 +1637,6 @@ colnames(gtf) <- c("chr", "source", "feature", "start", "end",
 # Taking out only the gene lines
 
 gtf_genes <- gtf[gtf$feature == "gene", ]
-
-
 ```
 ---
 
@@ -1823,7 +1822,7 @@ The distribution of CpG island annotations was tabulated for both all significan
 To compare the genomic distribution of the strongest methylation changes with the overall significant CpG set, the relative frequencies of CpG island annotations were visualised as a grouped barplot.
 
 ```{r}
-# Auhtor: Ventsislava Valkova Kaneva
+# Author: Ventsislava Valkova Kaneva
 
 # Building the tables 
 top20_tab <- table(ano[top20_names, "CGI.Relation"])
@@ -2038,6 +2037,7 @@ disruption of gene regulation rather than silencing.
 # Date: 23.06.2026
 # Summary of Differential Methylation Trends
 ```{r}
+# Author: Narine Rani Salem
 n_hyper <- sum(dm_sig$delta_beta > 0, na.rm = TRUE)
 n_hypo <- sum(dm_sig$delta_beta < 0, na.rm = TRUE)
 
@@ -2063,9 +2063,10 @@ It counts how many individual CpG sites met the strict cutoff criteria ($FDR < 0
 
 # Target Gene CpG Methylation Profiles (TBX4 & TRIM15)
 ```{r}
-# Extract CpGs and build side-by-side distribution plots for TBX4 and TRIM15 safely
+# Author: Narine Rani Salem
+# Extract CpGs and build distribution plots for TBX4 and TRIM15
 
-# Isolate structural gene coordinate entries for your target features
+# Isolate structural gene coordinate entries for target features
 gtf_genes <- gtf[gtf$feature == "gene" & 
                  (grepl('gene_name "TBX4"', gtf$attributes) | 
                   grepl('gene_name "TRIM15"', gtf$attributes)), ]
@@ -2076,7 +2077,7 @@ gtf_genes$gene_name <- ifelse(grepl('gene_name "TBX4"', gtf_genes$attributes), "
 # Setup a clean registry matrix to bind matching statistical values
 target_cpgs_data <- data.frame(CpG = character(), Gene = character(), delta_beta = numeric())
 
-# Cross-reference genomic intervals across your platform annotation ('ano') matrix
+# Cross-reference genomic intervals across the platform annotation ('ano') matrix
 for (i in 1:nrow(gtf_genes)) {
   current_gene <- gtf_genes$gene_name[i]
   
@@ -2086,20 +2087,20 @@ for (i in 1:nrow(gtf_genes)) {
     ano$End <= gtf_genes$end[i]
   ]
   
-  if (length(cpgs_in_gene) > 0) {
+if (length(cpgs_in_gene) > 0) {
     gene_data <- dm_results[dm_results$CpG %in% cpgs_in_gene, c("CpG", "delta_beta")]
     
-    # CRITICAL FIX: Strip out missing values to guarantee finite ylim elements
-    gene_data <- gene_data[!is.na(gene_data$delta_beta), ]
+# Strip out missing values to guarantee finite ylim elements
+gene_data <- gene_data[!is.na(gene_data$delta_beta), ]
     
-    if (nrow(gene_data) > 0) {
-      gene_data$Gene <- current_gene
-      target_cpgs_data <- rbind(target_cpgs_data, gene_data)
+if (nrow(gene_data) > 0) {
+  gene_data$Gene <- current_gene
+  target_cpgs_data <- rbind(target_cpgs_data, gene_data)
     }
   }
 }
 
-# Initialize side-by-side plot layout
+# Create a side-by-side plot layout
 par(mfrow = c(1, 2), mar = c(4, 4, 4, 2))
 
 # Subplot A: TBX4 Distribution
@@ -2107,7 +2108,7 @@ tbx4_data <- target_cpgs_data[target_cpgs_data$Gene == "TBX4", ]
 if (nrow(tbx4_data) > 0) {
   tbx4_data <- tbx4_data[order(tbx4_data$delta_beta), ] 
   
-  # Calculate custom safe ylim bounds for directional bar charts
+  # Calculate custom ylim bounds for directional bar charts
   range_y <- range(tbx4_data$delta_beta)
   if(range_y[1] == range_y[2]) range_y <- c(range_y[1] - 0.1, range_y[2] + 0.1)
   
@@ -2142,8 +2143,10 @@ if (nrow(trim15_data) > 0) {
   plot.new(); text(0.5, 0.5, "No finite CpGs mapped to TRIM15")
 }
 
-par(mfrow = c(1, 1)) # Reset canvas view parameters
+par(mfrow = c(1, 1)) 
 ```
+-For TBX4: most CpGs have positive delta beta values and are therefore mainly hypermethylated in tumour tissue
+-For TRIM15: most CpGs have negative delta beta values and are therefore mainly hypomethylated in tumour tissue
 
 # Author: Narine Rani Salem
 # Date: 24.06.2026
@@ -2151,21 +2154,16 @@ par(mfrow = c(1, 1)) # Reset canvas view parameters
 # LASSO Regression
 # Classification & Predictive Biomarker Discovery (LASSO)
 ```{r}
+# Author: Narine Rani Salem
 # Fit an optimized penalized logistic regression model to classify sample status
 
-# Enforce validation check and source your execution library safely
-if (!requireNamespace("glmnet", quietly = TRUE)) {
-  install.packages("glmnet")
-}
 library(glmnet)
 
 # Isolate modeling input targets out of the significant pool 
 sig_cpg_names <- dm_sig$CpG
 
-# Feature Optimization Safeguard: If the pool contains >1000 features, filter down
-# to the 1000 most globally variable significant probes to safeguard memory/computation
+# If the pool contains >1000 features, filter down to the 1000 most globally variable significant probes 
 if (length(sig_cpg_names) > 1000) {
-  # Force R to use the standard stats::var function
   cpg_vars <- apply(beta_scaled[sig_cpg_names, ], 1, stats::var)
   sig_cpg_names <- names(sort(cpg_vars, decreasing = TRUE))[1:1000]
 }
@@ -2191,7 +2189,7 @@ coefficients_extracted <- coef(lasso_model, s = "lambda.min")
 active_features <- rownames(coefficients_extracted)[which(coefficients_extracted != 0)]
 active_values <- coefficients_extracted[which(coefficients_extracted != 0)]
 
-# Organize features beautifully into a diagnostic biomarker registry output table
+# Organize features into a diagnostic biomarker registry output table
 lasso_coefficients_df <- data.frame(Feature = active_features, Coefficient = active_values)
 cat("\n=== CHOSEN MINIMAL SPECIFIC DIAGNOSTIC CPG BIOMARKERS ===\n")
 print(lasso_coefficients_df)
@@ -2207,6 +2205,7 @@ The LASSO model shows that the error decreases when useful CpGs are included. Af
 # y-axis = probability of being tumour
 
 ```{r}
+# Author: Narine Rani Salem
 # Prepare tumour / normal labels
 sample_type_logistic <- sample_type
 
@@ -2233,6 +2232,7 @@ print(table(tissue_label))
 ```
 
 ```{r}
+# Author: Narine Rani Salem
 # Select CpGs for the simple model
 # First I'll use the LASSO-selected CpGs.
 
@@ -2254,8 +2254,9 @@ cat("Candidate CpGs tested:", length(candidate_cpgs), "\n")
 ```
 
 ```{r}
+# Author: Narine Rani Salem
 # R-squared filter
-# This chooses one CpG for the simple S-curve plot.
+# This chooses one CpG for the simple S-curve plot
 
 r2_values <- sapply(candidate_cpgs, function(cpg) {
   
@@ -2283,149 +2284,8 @@ cat("R-squared:", round(r2_values[1], 4), "\n")
 ```
 
 ```{r}
-# Build dataframe for simple logistic regression
-logistic_df <- data.frame(
-  beta_value = as.numeric(beta_logistic[best_cpg, ]),
-  tumour_binary = y_binary,
-  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
-)
-
-logistic_df <- logistic_df[complete.cases(logistic_df), ]
-
-# Fit logistic regression model
-simple_logistic_model <- glm(
-  tumour_binary ~ beta_value,
-  data = logistic_df,
-  family = binomial
-)
-
-cat("\nSimple logistic regression summary:\n")
-print(summary(simple_logistic_model))
-
-# Predict tumour probability
-logistic_df$predicted_probability <- predict(
-  simple_logistic_model,
-  type = "response"
-)
-
-logistic_df$predicted_class <- ifelse(
-  logistic_df$predicted_probability >= 0.5,
-  "Tumour",
-  "Normal"
-)
-
-cat("\nConfusion matrix:\n")
-print(table(Predicted = logistic_df$predicted_class,
-            Actual = logistic_df$Tissue))
-
-cat("\nAccuracy:",
-    round(mean(logistic_df$predicted_class == logistic_df$Tissue), 3),
-    "\n")
-
-# Create smooth S-curve
-beta_grid <- data.frame(
-  beta_value = seq(min(logistic_df$beta_value),
-                   max(logistic_df$beta_value),
-                   length.out = 200)
-)
-
-beta_grid$tumour_probability <- predict(
-  simple_logistic_model,
-  newdata = beta_grid,
-  type = "response"
-)
-```
-
-```{r}
-# Plot logistic regression S-curve
-plot(logistic_df$beta_value,
-     jitter(logistic_df$tumour_binary, amount = 0.03),
-     pch = 19,
-     col = ifelse(logistic_df$Tissue == "Tumour",
-                  "palevioletred2",
-                  "steelblue3"),
-     xlab = paste("Beta value at", best_cpg),
-     ylab = "Probability of being Tumour",
-     main = "Simple Logistic Regression",
-     ylim = c(-0.05, 1.05))
-
-lines(beta_grid$beta_value,
-      beta_grid$tumour_probability,
-      lwd = 3,
-      col = "black")
-
-legend("topleft",
-       legend = c("Tumour samples", "Normal samples", "Logistic regression curve"),
-       col = c("palevioletred2", "steelblue3", "black"),
-       pch = c(19, 19, NA),
-       lty = c(NA, NA, 1),
-       lwd = c(NA, NA, 3),
-       bty = "n")
-```
-This plot shows that the beta value of cg17508991 alone can strongly distinguish between tumour and normal samples. 
-At low beta values, the predicted probability of being tumour is close to 0, whereas higher beta values lead to a predicted probability close to 1.
-```{r}
-# FIXED LOGISTIC REGRESSION SECTIONS
-# Replaces standard glm() with Firth's penalized logistic
-# regression to handle complete separation properly.
-# Also adds boxplot visualisation of top CpG beta values.
-# ============================================================
-
-# Install and load logistf if not already present
-if (!requireNamespace("logistf", quietly = TRUE)) {
-  install.packages("logistf")
-}
-library(logistf)
-
-# Also load pROC for AUC/ROC curves
-if (!requireNamespace("pROC", quietly = TRUE)) {
-  install.packages("pROC")
-}
-library(pROC)
-```
-
-```{r}
-# SECTION 1: Boxplot of top CpG (cg17508991) beta values
-# This replaces the broken S-curve as your primary visual
-
-# Build a clean dataframe for plotting
-boxplot_df <- data.frame(
-  beta_value = as.numeric(beta_logistic[best_cpg, ]),
-  Tissue     = factor(tissue_label, levels = c("Normal", "Tumour"))
-)
-boxplot_df <- boxplot_df[complete.cases(boxplot_df), ]
-
-# Plot
-boxplot(
-  beta_value ~ Tissue,
-  data     = boxplot_df,
-  col      = c("steelblue3", "palevioletred2"),
-  ylab     = "Scaled beta value (methylation)",
-  xlab     = "Tissue type",
-  main     = paste("Methylation at", best_cpg, "by Tissue Type"),
-  outline  = TRUE,
-  notch    = FALSE
-)
-stripchart(
-  beta_value ~ Tissue,
-  data   = boxplot_df,
-  add    = TRUE,
-  method = "jitter",
-  pch    = 19,
-  col    = adjustcolor("black", alpha.f = 0.4),
-  vertical = TRUE
-)
-legend(
-  "topleft",
-  legend = c("Normal", "Tumour"),
-  fill   = c("steelblue3", "palevioletred2"),
-  bty    = "n"
-)
-```
-
-```{r}
-# SECTION 2: Firth's logistic regression — single CpG
-# Replaces: simple_logistic_model <- glm(...)
+# Author: Narine Rani Salem
+# Firth's logistic regression for single CpG
 
 firth_single <- logistf(
   tumour_binary ~ beta_value,
@@ -2457,28 +2317,6 @@ cat("\nAccuracy:",
     round(mean(logistic_df$predicted_class_firth == logistic_df$Tissue), 3),
     "\n")
 
-# ROC curve for single CpG Firth model
-roc_single <- roc(
-  logistic_df$tumour_binary,
-  logistic_df$predicted_probability_firth,
-  quiet = TRUE
-)
-cat("\nAUC (single CpG Firth model):", round(auc(roc_single), 4), "\n")
-plot(
-  roc_single,
-  main = paste("ROC Curve — Single CpG Firth Model (", best_cpg, ")"),
-  col  = "palevioletred2",
-  lwd  = 2
-)
-abline(a = 0, b = 1, lty = 2, col = "grey60")
-legend(
-  "bottomright",
-  legend = paste("AUC =", round(auc(roc_single), 3)),
-  bty    = "n"
-)
-```
-
-```{r}
 # S-curve plot using Firth predictions
 beta_grid <- data.frame(
   beta_value = seq(
@@ -2518,159 +2356,13 @@ legend(
   bty    = "n"
 )
 ```
+This plot shows that the beta value of cg17508991 alone can strongly distinguish between tumour and normal samples. 
+At low beta values, the predicted probability of being tumour is close to 0, whereas higher beta values lead to a predicted probability close to 1.
 
 ```{r}
-# SECTION 3: Firth's logistic regression — 3 CpGs
-# Replaces: multi_logistic_model <- glm(...)
-
-
-firth_multi <- logistf(
-  tumour_binary ~ CpG_1 + CpG_2 + CpG_3,
-  data  = multi_df,
-  firth = TRUE,
-  pl    = TRUE
-)
-
-cat("\n=== FIRTH LOGISTIC REGRESSION: 3 CpGs ===\n")
-summary(firth_multi)
-
-# Predictions
-multi_df$predicted_probability_firth <- predict(
-  firth_multi,
-  type = "response"
-)
-multi_df$predicted_class_firth <- ifelse(
-  multi_df$predicted_probability_firth >= 0.5,
-  "Tumour",
-  "Normal"
-)
-
-cat("\nConfusion matrix (Firth 3-CpG model):\n")
-print(table(
-  Predicted = multi_df$predicted_class_firth,
-  Actual    = multi_df$Tissue
-))
-cat("\nAccuracy:",
-    round(mean(multi_df$predicted_class_firth == multi_df$Tissue), 3),
-    "\n")
-
-# ROC curve
-roc_multi <- roc(
-  multi_df$tumour_binary,
-  multi_df$predicted_probability_firth,
-  quiet = TRUE
-)
-cat("\nAUC (3-CpG Firth model):", round(auc(roc_multi), 4), "\n")
-
-# Logit score for S-curve
-multi_df$logit_score_firth <- log(
-  multi_df$predicted_probability_firth /
-    (1 - multi_df$predicted_probability_firth)
-)
-score_grid <- data.frame(
-  logit_score = seq(
-    min(multi_df$logit_score_firth),
-    max(multi_df$logit_score_firth),
-    length.out = 200
-  )
-)
-score_grid$tumour_probability <- 1 / (1 + exp(-score_grid$logit_score))
-
-plot(
-  multi_df$logit_score_firth,
-  jitter(multi_df$tumour_binary, amount = 0.03),
-  pch  = 19,
-  col  = ifelse(multi_df$Tissue == "Tumour", "palevioletred2", "steelblue3"),
-  xlab = "Firth logistic score from 3 CpGs",
-  ylab = "Probability of being Tumour",
-  main = "Firth Logistic Regression — 3 CpGs",
-  ylim = c(-0.05, 1.05)
-)
-lines(
-  score_grid$logit_score,
-  score_grid$tumour_probability,
-  lwd = 3,
-  col = "black"
-)
-legend(
-  "topleft",
-  legend = c("Tumour samples", "Normal samples", "Firth logistic curve"),
-  col    = c("palevioletred2", "steelblue3", "black"),
-  pch    = c(19, 19, NA),
-  lty    = c(NA, NA, 1),
-  lwd    = c(NA, NA, 3),
-  bty    = "n"
-)
-```
-
-```{r}
-# SECTION 4: Firth's logistic regression — top 13/20 CpGs
-# Replaces: top20_logistic_model <- glm(...)
-
-firth_top20 <- logistf(
-  tumour_binary ~ . - Tissue,
-  data  = top20_df,
-  firth = TRUE,
-  pl    = FALSE  # Turn off profile likelihood for speed with many predictors
-)
-
-cat("\n=== FIRTH LOGISTIC REGRESSION: Top CpGs (all selected) ===\n")
-summary(firth_top20)
-
-# Predictions
-top20_df$predicted_probability_firth <- predict(
-  firth_top20,
-  type = "response"
-)
-top20_df$predicted_class_firth <- ifelse(
-  top20_df$predicted_probability_firth >= 0.5,
-  "Tumour",
-  "Normal"
-)
-
-cat("\nConfusion matrix (Firth top CpG model):\n")
-print(table(
-  Predicted = top20_df$predicted_class_firth,
-  Actual    = top20_df$Tissue
-))
-cat("\nAccuracy:",
-    round(mean(top20_df$predicted_class_firth == top20_df$Tissue), 3),
-    "\n")
-
-# ROC curve
-roc_top20 <- roc(
-  top20_df$tumour_binary,
-  top20_df$predicted_probability_firth,
-  quiet = TRUE
-)
-cat("\nAUC (top CpG Firth model):", round(auc(roc_top20), 4), "\n")
-
-# Combined ROC plot comparing all three models
-plot(
-  roc_single,
-  col  = "steelblue3",
-  lwd  = 2,
-  main = "ROC Curves — Firth Logistic Regression Models"
-)
-lines(roc_multi,  col = "palevioletred2", lwd = 2)
-lines(roc_top20,  col = "darkgreen",      lwd = 2)
-abline(a = 0, b = 1, lty = 2, col = "grey60")
-legend(
-  "bottomright",
-  legend = c(
-    paste("1 CpG  — AUC =",  round(auc(roc_single), 3)),
-    paste("3 CpGs — AUC =",  round(auc(roc_multi),  3)),
-    paste("All CpGs — AUC =", round(auc(roc_top20),  3))
-  ),
-  col = c("steelblue3", "palevioletred2", "darkgreen"),
-  lwd = 2,
-  bty = "n"
-)
-```
-
-```{r}
-# SECTION 5: Cross-validated R² for best CpG
-# More honest estimate than the training-set R²
+# Author: Narine Rani Salem
+# Cross-validated R² for best CpG
+# More correct estimate than the training-set R²
 
 cv_r2 <- sapply(1:nrow(logistic_df), function(i) {
   train <- logistic_df[-i, ]
@@ -2698,6 +2390,8 @@ cat("(Use the LOO R² for reporting — it's the honest estimate)\n")
 # Author: Narine Rani Salem
 
 ```{r}
+# Author: Narine Rani Salem
+
 best_cpg <- "cg17508991"
 
 # Get CpG position from annotation table
@@ -2804,11 +2498,24 @@ cat("\n=== Gene mapping for selected CpG ===\n")
 print(best_cpg_gene_mapping, row.names = FALSE)
 ```
   
-
+  
+# Violin plot 
 ```{r}
-# Violin plot with Option 4 colours: Indigo -> White -> Vermillion
+# Author: Narine Rani Salem
+
 # Gene label for plot title
+best_cpg_df <- data.frame(
+  beta_value = as.numeric(beta_logistic[best_cpg, ]),
+  Tissue = factor(
+    tissue_label,
+    levels = c("Normal", "Tumour")
+  )
+)
+
+library(ggplot2)
+
 best_cpg_gene <- "HCK"
+
 p <- ggplot(best_cpg_df, aes(x = Tissue, y = beta_value, fill = Tissue)) +
   geom_violin(trim = FALSE, alpha = 0.7, colour = "black") +
   geom_boxplot(
@@ -2843,8 +2550,8 @@ p
 ```
   
 ```{r}  
+# Author: Narine Rani Salem
 # Save plot directly to Desktop as PDF
-
 ggsave(
   filename = "C:/Users/Lenovo/Desktop/HCK_methylation_violin_plot.pdf",
   plot = p,
@@ -2853,399 +2560,10 @@ ggsave(
   units = "in"
 )
 ```
-## ECDF plot of best CpG
-**Author: Narine Rani Salem**  
-**Date: 28.06.2026**
-
-```{r}
-if (!requireNamespace("ggplot2", quietly = TRUE)) {
-  install.packages("ggplot2")
-}
-
-library(ggplot2)
-
-best_cpg <- "cg17508991"
-
-best_cpg_df <- data.frame(
-  beta_value = as.numeric(beta_logistic[best_cpg, ]),
-  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
-)
-
-best_cpg_df <- best_cpg_df[complete.cases(best_cpg_df), ]
-
-p_value_best_cpg <- wilcox.test(beta_value ~ Tissue,
-                                data = best_cpg_df)$p.value
-
-ggplot(best_cpg_df, aes(x = beta_value, color = Tissue)) +
-  stat_ecdf(linewidth = 1.2) +
-  scale_color_manual(values = c("Normal" = "steelblue3",
-                                "Tumour" = "palevioletred2")) +
-  labs(
-    title = paste("ECDF plot of", best_cpg),
-    subtitle = paste("Wilcoxon p-value =", signif(p_value_best_cpg, 3),
-                     "| R² = 0.8703"),
-    x = "Scaled beta value",
-    y = "Cumulative proportion"
-  ) +
-  theme_minimal()
-```
-
-## Density plot of best CpG
-**Author: Narine Rani Salem**  
-**Date: 28.06.2026**
-
-```{r}
-
-best_cpg <- "cg17508991"
-
-best_cpg_df <- data.frame(
-  beta_value = as.numeric(beta_logistic[best_cpg, ]),
-  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
-)
-
-best_cpg_df <- best_cpg_df[complete.cases(best_cpg_df), ]
-
-p_value_best_cpg <- wilcox.test(beta_value ~ Tissue,
-                                data = best_cpg_df)$p.value
-
-ggplot(best_cpg_df, aes(x = beta_value, fill = Tissue)) +
-  geom_density(alpha = 0.5) +
-  geom_rug(aes(color = Tissue), alpha = 0.6) +
-  scale_fill_manual(values = c("Normal" = "steelblue3",
-                               "Tumour" = "palevioletred2")) +
-  scale_color_manual(values = c("Normal" = "steelblue3",
-                                "Tumour" = "palevioletred2")) +
-  labs(
-    title = paste("Density distribution of", best_cpg),
-    subtitle = paste("Wilcoxon p-value =", signif(p_value_best_cpg, 3),
-                     "| R² = 0.8703"),
-    x = "Scaled beta value",
-    y = "Density"
-  ) +
-  theme_minimal()
-```
-
-
-
-## Dot plot of best CpG
-**Author: Narine Rani Salem**  
-**Date: 28.06.2026**
-
-```{r}
-
-best_cpg <- "cg17508991"
-
-best_cpg_df <- data.frame(
-  beta_value = as.numeric(beta_logistic[best_cpg, ]),
-  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
-)
-
-best_cpg_df <- best_cpg_df[complete.cases(best_cpg_df), ]
-
-p_value_best_cpg <- wilcox.test(beta_value ~ Tissue,
-                                data = best_cpg_df)$p.value
-
-ggplot(best_cpg_df, aes(x = Tissue, y = beta_value, color = Tissue)) +
-  geom_jitter(width = 0.12,
-              size = 2.5,
-              alpha = 0.75) +
-  stat_summary(fun = median,
-               geom = "point",
-               size = 5,
-               color = "black") +
-  scale_color_manual(values = c("Normal" = "steelblue3",
-                                "Tumour" = "palevioletred2")) +
-  labs(
-    title = paste("Methylation of", best_cpg),
-    subtitle = paste("Wilcoxon p-value =", signif(p_value_best_cpg, 3),
-                     "| R² = 0.8703"),
-    x = "Tissue type",
-    y = "Scaled beta value"
-  ) +
-  theme_minimal() +
-  theme(legend.position = "none")
-```
-
-
-
-# Author: Narine Rani Salem
-# Small Logistic Regression with 3 CpGs
-```{r}
-
-# Plot for logistic regression model with 3 CpGs
-# x-axis = logistic regression score from the three CpGs
-# y-axis = predicted probability of being tumour
-top3_cpgs <- head(names(r2_values), 3)
-
-cat("Top 3 CpGs used:\n")
-print(top3_cpgs)
-
-multi_df <- data.frame(
-  tumour_binary = y_binary,
-  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
-)
-
-for (i in seq_along(top3_cpgs)) {
-  multi_df[[paste0("CpG_", i)]] <- as.numeric(beta_logistic[top3_cpgs[i], ])
-}
-
-multi_df <- multi_df[complete.cases(multi_df), ]
-
-multi_logistic_model <- glm(
-  tumour_binary ~ CpG_1 + CpG_2 + CpG_3,
-  data = multi_df,
-  family = binomial
-)
-
-cat("\nSmall logistic regression summary:\n")
-print(summary(multi_logistic_model))
-
-multi_df$predicted_probability <- predict(
-  multi_logistic_model,
-  type = "response"
-)
-
-multi_df$predicted_class <- ifelse(
-  multi_df$predicted_probability >= 0.5,
-  "Tumour",
-  "Normal"
-)
-
-cat("\nConfusion matrix:\n")
-print(table(Predicted = multi_df$predicted_class,
-            Actual = multi_df$Tissue))
-
-cat("\nAccuracy:",
-    round(mean(multi_df$predicted_class == multi_df$Tissue), 3),
-    "\n")
-```
-```{r} 
-# Plotting the logistic regression with 3 Cpgs
-multi_df$logit_score <- predict(
-  multi_logistic_model,
-  type = "link"
-)
-
-multi_df$predicted_probability <- predict(
-  multi_logistic_model,
-  type = "response"
-)
-
-# Create smooth sigmoid curve
-score_grid <- data.frame(
-  logit_score = seq(min(multi_df$logit_score),
-                    max(multi_df$logit_score),
-                    length.out = 200)
-)
-
-score_grid$tumour_probability <- 1 / (1 + exp(-score_grid$logit_score))
-
-
-# Plot S-curve
-plot(multi_df$logit_score,
-     jitter(multi_df$tumour_binary, amount = 0.03),
-     pch = 19,
-     col = ifelse(multi_df$Tissue == "Tumour",
-                  "palevioletred2",
-                  "steelblue3"),
-     xlab = "Logistic regression score from 3 CpGs",
-     ylab = "Probability of being Tumour",
-     main = "Logistic Regression with 3 CpGs",
-     ylim = c(-0.05, 1.05))
-
-lines(score_grid$logit_score,
-      score_grid$tumour_probability,
-      lwd = 3,
-      col = "black")
-
-legend("topleft",
-       legend = c("Tumour samples", "Normal samples", "Logistic regression curve"),
-       col = c("palevioletred2", "steelblue3", "black"),
-       pch = c(19, 19, NA),
-       lty = c(NA, NA, 1),
-       lwd = c(NA, NA, 3),
-       bty = "n")
-```
-The methylation values of selected CpGs can separate tumour and normal samples, and the logistic regression model converts this into a predicted tumour probability.
-
-# Logistic regression with top 20 CpGs
-# Author: Narine Rani Salem
-```{r}
-# x-axis = combined logistic regression score from 20 CpGs
-# y-axis = predicted probability of being tumour
-top20_cpgs <- head(names(r2_values), 20)
-
-cat("Top 20 CpGs used:\n")
-print(top20_cpgs)
-
-top20_df <- data.frame(
-  tumour_binary = y_binary,
-  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
-)
-
-for (i in seq_along(top20_cpgs)) {
-  top20_df[[paste0("CpG_", i)]] <- as.numeric(beta_logistic[top20_cpgs[i], ])
-}
-
-top20_df <- top20_df[complete.cases(top20_df), ]
-
-# Fit logistic regression model
-top20_logistic_model <- glm(
-  tumour_binary ~ . - Tissue,
-  data = top20_df,
-  family = binomial
-)
-
-cat("\nTop 20 CpG logistic regression summary:\n")
-print(summary(top20_logistic_model))
-
-# Predict probabilities and logit score
-top20_df$logit_score <- predict(
-  top20_logistic_model,
-  type = "link"
-)
-
-top20_df$predicted_probability <- predict(
-  top20_logistic_model,
-  type = "response"
-)
-
-top20_df$predicted_class <- ifelse(
-  top20_df$predicted_probability >= 0.5,
-  "Tumour",
-  "Normal"
-)
-
-cat("\nConfusion matrix:\n")
-print(table(Predicted = top20_df$predicted_class,
-            Actual = top20_df$Tissue))
-
-cat("\nAccuracy:",
-    round(mean(top20_df$predicted_class == top20_df$Tissue), 3),
-    "\n")
-```
-
-```{r}
-# Create smooth S-curve
-score_grid <- data.frame(
-  logit_score = seq(min(top20_df$logit_score),
-                    max(top20_df$logit_score),
-                    length.out = 200)
-)
-
-score_grid$tumour_probability <- 1 / (1 + exp(-score_grid$logit_score))
-
-# Plot
-plot(top20_df$logit_score,
-     jitter(top20_df$tumour_binary, amount = 0.03),
-     pch = 19,
-     col = ifelse(top20_df$Tissue == "Tumour",
-                  "palevioletred2",
-                  "steelblue3"),
-     xlab = "Logistic regression score from Top 20 CpGs",
-     ylab = "Probability of being Tumour",
-     main = "Logistic Regression with Top 20 CpGs",
-     ylim = c(-0.05, 1.05))
-
-lines(score_grid$logit_score,
-      score_grid$tumour_probability,
-      lwd = 3,
-      col = "black")
-
-legend("topleft",
-       legend = c("Tumour samples", "Normal samples", "Logistic regression curve"),
-       col = c("palevioletred2", "steelblue3", "black"),
-       pch = c(19, 19, NA),
-       lty = c(NA, NA, 1),
-       lwd = c(NA, NA, 3),
-       bty = "n")
-```
-The top 20 CpG-based logistic regression model shows a clear separation between tumour and normal samples. 
-Samples with negative regression scores are mostly classified as normal, whereas samples with positive scores are classified as tumour with high predicted probability. 
-->This suggests that the selected CpGs contain strong tumour-specific methylation signals. 
 
 ## Subgroup-specific CpGs and genes
 **Author: Narine Rani Salem**  
 **Date: 29.06.2026**
-
-The tumour subgroups are groups of tumour samples identified by clustering.  
-They are not genes. After defining the subgroups, CpGs that differ between the subgroups are identified and mapped to genes.
-
-```{r}
-library(glmnet)
-
-# Define tumour samples again (i could'nt run it for some reason i'll look at it again later)
-sample_type_subgroup <- sample_type
-
-if (is.null(names(sample_type_subgroup))) {
-  names(sample_type_subgroup) <- colnames(beta_scaled)
-}
-
-sample_type_subgroup <- sample_type_subgroup[colnames(beta_scaled)]
-
-tumour_samples <- names(sample_type_subgroup)[
-  sample_type_subgroup %in% c("Tumour", "Tumor", "Primary solid Tumor")
-]
-
-cat("Tumour samples used:", length(tumour_samples), "\n")
-
-
-# Define CpGs for tumour subgroup clustering again (same issue)
-if ("CpG" %in% colnames(dm_sig)) {
-  selected_cpgs <- dm_sig$CpG
-} else {
-  selected_cpgs <- rownames(dm_sig)
-}
-
-selected_cpgs <- selected_cpgs[selected_cpgs %in% rownames(beta_scaled)]
-
-if ("delta_beta" %in% colnames(dm_sig)) {
-  selected_cpgs <- selected_cpgs[
-    order(abs(dm_sig$delta_beta[match(selected_cpgs, dm_sig$CpG)]),
-          decreasing = TRUE)
-  ]
-}
-
-selected_cpgs <- head(selected_cpgs, 500)
-
-cat("CpGs selected for subgroup clustering:", length(selected_cpgs), "\n")
-
-# Define tumour matrix again (same issue)
-tumour_matrix <- beta_scaled[selected_cpgs, tumour_samples, drop = FALSE]
-
-tumour_matrix <- tumour_matrix[
-  rowSums(is.na(tumour_matrix)) == 0,
-  ,
-  drop = FALSE
-]
-tumour_variance <- apply(tumour_matrix, 1, stats::var, na.rm = TRUE)
-tumour_selected <- tumour_matrix[tumour_variance > 0, ]
-
-cat("Final CpGs used:", nrow(tumour_selected), "\n")
-
-# Define tumour subgroups again
-
-tumour_distance <- dist(t(tumour_selected))
-tumour_tree <- hclust(tumour_distance, method = "ward.D2")
-
-plot(tumour_tree,
-     main = "Hierarchical clustering of tumour samples",
-     xlab = "",
-     sub = "",
-     cex = 0.6)
-
-# k = 2 means two tumour subgroups
-
-tumour_subgroup <- factor(cutree(tumour_tree, k = 2))
-names(tumour_subgroup) <- colnames(tumour_selected)
-
-cat("Tumour subgroup sizes:\n")
-print(table(tumour_subgroup))
-```
-
-```{r}
-colnames(ano)
-```
 
 ```{r}
 # Author: Narine Rani Salem
@@ -3346,6 +2664,7 @@ print(subgroup_gene_mapping)
 ```
 
 ```{r}
+# Author: Narine Rani Salem
 # Final result table
 subgroup_final_result <- merge(
   subgroup_cpg_result,
@@ -3395,7 +2714,7 @@ legend("topright",
 ```
 
 This plot shows which CpGs are more methylated in subgroup 1 or subgroup 2.
-Positive `Delta_beta` means: higher methylation in subgroup 1
+Positive Delta_beta means: higher methylation in subgroup 1
 Negative Delta_beta means: higher methylation in subgroup 2
 In this figure all top CpGs have positive delta beta, so they are mainly more methylated in subgroup 1.
 
@@ -3434,6 +2753,7 @@ The CpGs shown here have positive delta beta values, meaning they are more methy
 **Date: 29.06.2026**
 
 ```{r}
+# Author: Narine Rani Salem
 # Prepare CpG matrix for LASSO
 y_subgroup <- ifelse(subgroup_labels == group_1, 1, 0)
 x_subgroup <- t(subgroup_matrix)
@@ -3452,6 +2772,7 @@ cat("CpGs used for LASSO subgroup regression:", ncol(x_subgroup), "\n")
 ```
 
 ```{r}
+# Author: Narine Rani Salem
 # LASSO logistic regression
 nfolds_subgroup <- min(5, min(table(y_subgroup)))
 
@@ -3473,6 +2794,7 @@ plot(cv_lasso_subgroup,
 The plot shows that the model becomes better when more informative CpGs are included. At the beginning, the error is high because almost no CpGs are used. As lambda decreases, more CpGs enter the model and the error goes down. The best model uses around 11 CpGs, suggesting that a small set of CpGs can help separate the tumour subgroups.
 
 ```{r}
+# Author: Narine Rani Salem
 # Extract selected CpGs
 lasso_coef <- coef(cv_lasso_subgroup, s = "lambda.min")
 
