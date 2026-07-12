@@ -2287,6 +2287,8 @@ cat("R-squared:", round(r2_values[1], 4), "\n")
 # Author: Narine Rani Salem
 # Firth's logistic regression for single CpG
 
+library(logistf)
+
 firth_single <- logistf(
   tumour_binary ~ beta_value,
   data   = logistic_df,
