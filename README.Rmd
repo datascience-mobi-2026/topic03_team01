@@ -71,6 +71,7 @@ ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 
 
 ```{r project-setup-portable, warning=FALSE, message=FALSE}
 # Portable setup: loads data and recreates core objects if missing
+# AI supporte due to data loading and code running issues
 
 find_project_dir <- function() {
   candidates <- c(
@@ -204,6 +205,29 @@ It assigns each sample to tumour, normal, or other tissue groups using the sampl
 Output check:
 Finally, it prints the dimensions of the main processed matrices and the number of tumour/normal samples, so we can confirm that preprocessing worked correctly before running downstream analyses.
 
+```{r load-gtf, warning=FALSE, message=FALSE}
+# Load GTF gene annotation file
+
+gtf_path <- "/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/gencode.v19.annotation.gtf_withproteinids"
+
+if (!file.exists(gtf_path)) {
+  stop("GTF file not found at: ", gtf_path)
+}
+
+gtf <- read.table(gtf_path,
+                  sep = "\t",
+                  quote = "",
+                  comment.char = "#",
+                  stringsAsFactors = FALSE)
+
+colnames(gtf) <- c(
+  "chr", "source", "feature", "start", "end",
+  "score", "strand", "frame", "attributes"
+)
+
+cat("Loaded GTF file:", gtf_path, "\n")
+cat("GTF rows:", nrow(gtf), "\n")
+```
 
 ---
 # Probe Filtering
@@ -711,12 +735,33 @@ __________________________________________________________
 Since CpG values from the same sample are not independent, a sample-level comparison can be performed by calculating the median methylation value for each sample first. This gives one summary value per sample.
 
 ```{r tumour-normal-sample-level-boxplot}
-
 # Author: Sarah Catherina Voelmecke Segovia
+
+# Use imputed beta-values if available, otherwise use filtered beta-values
+if (exists("beta_imputed")) {
+  beta_for_comparison <- beta_imputed
+} else if (exists("beta_filtered")) {
+  beta_for_comparison <- beta_filtered
+} else {
+  stop("Neither beta_imputed nor beta_filtered exists. Run preprocessing first.")
+}
+
+# Extract sample type information from TCGA sample barcodes
+sample_code <- substr(colnames(beta_for_comparison), 14, 15)
+sample_group <- ifelse(sample_code == "01", "Tumour",
+                       ifelse(sample_code == "11", "Normal", "Other"))
+
+# Keep only tumour and normal samples
+keep_samples <- sample_group %in% c("Tumour", "Normal")
+beta_tumour_normal <- beta_for_comparison[, keep_samples, drop = FALSE]
+sample_group_tn <- sample_group[keep_samples]
 
 # Calculate median methylation per sample
 sample_medians <- apply(beta_tumour_normal, 2, median, na.rm = TRUE)
-sample_level_data <- data.frame(Median_beta_value = sample_medians, Sample_type = factor(sample_group_tn,levels = c("Tumour", "Normal"))
+
+sample_level_data <- data.frame(
+  Median_beta_value = sample_medians,
+  Sample_type = factor(sample_group_tn, levels = c("Tumour", "Normal"))
 )
 
 # Create sample-level boxplot
@@ -732,7 +777,6 @@ boxplot(Median_beta_value ~ Sample_type,
 wilcox.test(Median_beta_value ~ Sample_type,
             data = sample_level_data)
 ```
-
 This second boxplot compares the median methylation level per sample between
 tumour and normal tissue. It is useful because each sample contributes one value,making the comparison less dominated by the very large number of CpG sites.The Wilcoxon test is used as a non-parametric test because methylation beta-values are not normally distributed.The median line inside each box represents the central methylation level of each group. The box itself shows the interquartile range,meaning the middle 50% of beta-values. Differences between the two boxes suggest that methylation patterns differ between tumour and normal tissue.
 
@@ -933,20 +977,26 @@ _______________________________________________
 
 # Setup required checks and tissue labels
 # Check that the processed matrix and sample labels exist.
+
 if (!exists("beta_scaled") || !exists("sample_type")) {
   stop("Run the preprocessing and sample-type annotation sections first.")
 }
+
 # Check that the cluster package is available.
+
 if (!requireNamespace("cluster", quietly = TRUE)) {
   stop("The recommended R package 'cluster' is required.")
 }
 
 # Now we make sure sample labels are aligned with the columns of the methylation matrix.
+
 sample_type_aligned <- sample_type[colnames(beta_scaled)]
 if (anyNA(sample_type_aligned)) {
   stop("Some beta_scaled samples do not have a matching sample_type label.")
 }
+
 # Now we create simple tissue groups and define their order.
+
 tissue_group <- ifelse(sample_type_aligned == "Primary solid Tumor", "Tumour",
                        ifelse(sample_type_aligned == "Solid Tissue Normal", "Normal",
                               "Other"))
@@ -1105,8 +1155,10 @@ This section adds follow-up analyses to the existing tumour subgroup section.
 # Check that the tumour subgroup objects from the previous section exist.
 
 required_subgroup_objects <- c(
-  "tumour_selected", "tumour_subgroup", "tumour_distance",
-  "best_silhouette", "subgroup_p_value", "subgroup_results"
+  "tumour_selected",
+  "tumour_subgroup",
+  "tumour_distance",
+  "best_silhouette"
 )
 
 missing_subgroup_objects <- required_subgroup_objects[
@@ -1119,7 +1171,6 @@ if (length(missing_subgroup_objects) > 0) {
 }
 
 # Make sure subgroup labels are aligned with the tumour matrix columns.
-
 tumour_subgroup_aligned <- tumour_subgroup[colnames(tumour_selected)]
 
 if (anyNA(tumour_subgroup_aligned)) {
@@ -1133,6 +1184,7 @@ if (!exists("subgroup_colours")) {
   )
 }
 ```
+
 
 This chunk checks that all objects from the tumour subgroup clustering step are available before running follow-up analyses. It also aligns subgroup labels with the tumour methylation matrix to ensure that each sample is matched to the correct subgroup. Finally, it creates subgroup colours for plots if they do not already exist.
 
@@ -2909,10 +2961,29 @@ The LASSO logistic regression model shows a clear separation between the two tum
 **Date: 26.06.2026**
 
 ```{r}
-
-# Analysis on Subgroup level age bias - Statistical age-bias test backup
-# Author: Sarah Catherina Völmecke Segovia
+# Analysis on subgroup-level age bias
+# Author: Sarah Catherina Voelmecke Segovia
 # Date: 26.06.2026
+
+# Create subgroup metadata if missing
+if (!exists("subgroup_metadata")) {
+  sample_sheet_aligned <- sample_sheet[colnames(tumour_selected), , drop = FALSE]
+
+  age_years <- if ("Days.to.birth" %in% colnames(sample_sheet_aligned)) {
+    abs(as.numeric(sample_sheet_aligned$Days.to.birth)) / 365.25
+  } else if ("Days to birth" %in% colnames(sample_sheet_aligned)) {
+    abs(as.numeric(sample_sheet_aligned[["Days to birth"]])) / 365.25
+  } else {
+    stop("No age column found in sample_sheet.")
+  }
+
+  subgroup_metadata <- data.frame(
+    Sample = colnames(tumour_selected),
+    Subgroup = tumour_subgroup[colnames(tumour_selected)],
+    Age_years = age_years,
+    row.names = colnames(tumour_selected)
+  )
+}
 
 boxplot(Age_years ~ Subgroup,
         data = subgroup_metadata,
@@ -2936,11 +3007,40 @@ kruskal.test(Age_years ~ Subgroup, data = subgroup_metadata)
 
 The age distributions overlap substantially between the tumour subgroups. Subgroup 2 appears slightly older and more variable, but the Kruskal-Wallis test is not significant (p = 0.6143). This suggests that the methylation-derived tumour subgroups are not driven by patient age.
 
+```{r gender-composition-by-subgroup, warning=FALSE, message=FALSE}
+# Visualization: Gender composition by tumour subgroup
+# Author: Sarah Catherina Voelmecke Segovia
+# Date: 26.06.2026
 
-```{r}
-# Visualization: Gender composition by tomour subgroup
-# Author: Sarah Catherina Völmecke Segovia
-# Dathe: 26.06.2026
+# Recreate subgroup_metadata if missing or incomplete
+if (!exists("subgroup_metadata") ||
+    !"Gender" %in% colnames(subgroup_metadata) ||
+    length(subgroup_metadata$Gender) != nrow(subgroup_metadata)) {
+
+  sample_sheet_aligned <- sample_sheet[colnames(tumour_selected), , drop = FALSE]
+
+  age_years <- if ("Days.to.birth" %in% colnames(sample_sheet_aligned)) {
+    abs(as.numeric(sample_sheet_aligned$Days.to.birth)) / 365.25
+  } else if ("Days to birth" %in% colnames(sample_sheet_aligned)) {
+    abs(as.numeric(sample_sheet_aligned[["Days to birth"]])) / 365.25
+  } else {
+    rep(NA_real_, ncol(tumour_selected))
+  }
+
+  gender <- if ("Gender" %in% colnames(sample_sheet_aligned)) {
+    as.character(sample_sheet_aligned$Gender)
+  } else {
+    rep(NA_character_, ncol(tumour_selected))
+  }
+
+  subgroup_metadata <- data.frame(
+    Sample = colnames(tumour_selected),
+    Subgroup = tumour_subgroup[colnames(tumour_selected)],
+    Age_years = age_years,
+    Gender = factor(gender),
+    row.names = colnames(tumour_selected)
+  )
+}
 
 gender_table <- table(subgroup_metadata$Subgroup, subgroup_metadata$Gender)
 gender_prop <- prop.table(gender_table, margin = 1)
@@ -2952,12 +3052,13 @@ barplot(t(gender_prop),
         ylab = "Proportion of samples",
         main = "Gender composition by tumour subgroup",
         las = 2)
+
 legend("topright",
        legend = colnames(gender_prop),
        fill = c("lightblue", "palevioletred1", "grey80"),
        bty = "n")
-
 ```
+
 Gender composition was visualized across the methylation-derived tumour subgroups using a proportional stacked barplot. Both tumour subgroups were predominantly composed of male samples. Subgroup 1 contained only male samples, whereas subgroup 2 included a small proportion of female samples. Together with Fisher’s exact test, this suggests that subgroup assignment is not clearly driven by gender, although interpretation is limited by the low number of female tumour samples.
 
 The tumour samples in this cohort were predominantly male, reflecting the male-biased composition often observed in LUSC datasets. However, this gender imbalance did not appear to drive subgroup formation, since both methylation-derived tumour subgroups were largely male and showed no clear gender-specific separation.
@@ -3300,68 +3401,110 @@ print(label_data[, c(
   "FDR"
 )])
 ```
-```{r}
+```{r nearest-tss-gene-mapping, warning=FALSE, message=FALSE}
 # Assign one best gene per CpG using nearest TSS
 
-if (!exists("gtf_genes")) {
-  colnames(gtf) <- c(
-    "chr", "source", "feature", "start", "end",
-    "score", "strand", "frame", "attributes"
-  )
-
-  gtf_genes <- gtf[gtf$feature == "gene", ]
-
-  gtf_genes$gene_name <- sub(
-    '.*gene_name "([^"]+)".*',
-    "\\1",
-    gtf_genes$attributes
-  )
-
-  gtf_genes$gene_type <- sub(
-    '.*gene_type "([^"]+)".*',
-    "\\1",
-    gtf_genes$attributes
-  )
+if (!exists("gtf")) {
+  stop("GTF object not found. Load the GTF file first.")
 }
 
-gtf_genes$TSS <- ifelse(gtf_genes$strand == "+",
-                        gtf_genes$start,
-                        gtf_genes$end)
+colnames(gtf) <- c(
+  "chr", "source", "feature", "start", "end",
+  "score", "strand", "frame", "attributes"
+)
+
+gtf_genes <- gtf[gtf$feature == "gene", , drop = FALSE]
+
+gtf_genes$gene_name <- ifelse(
+  grepl('gene_name "', gtf_genes$attributes),
+  sub('.*gene_name "([^"]+)".*', "\\1", gtf_genes$attributes),
+  NA_character_
+)
+
+gtf_genes$gene_type <- ifelse(
+  grepl('gene_type "', gtf_genes$attributes),
+  sub('.*gene_type "([^"]+)".*', "\\1", gtf_genes$attributes),
+  ifelse(
+    grepl('gene_biotype "', gtf_genes$attributes),
+    sub('.*gene_biotype "([^"]+)".*', "\\1", gtf_genes$attributes),
+    NA_character_
+  )
+)
+
+gtf_genes$start <- as.numeric(gtf_genes$start)
+gtf_genes$end <- as.numeric(gtf_genes$end)
+
+gtf_genes$TSS <- ifelse(
+  gtf_genes$strand == "+",
+  gtf_genes$start,
+  gtf_genes$end
+)
 
 map_cpg_to_nearest_tss_gene <- function(cpg) {
-  cpg_chr <- ano[cpg, "Chromosome"]
-  cpg_pos <- ano[cpg, "Start"]
+  cpg_chr <- as.character(ano[cpg, "Chromosome"])
+  cpg_pos <- as.numeric(ano[cpg, "Start"])
 
-  genes_same_chr <- gtf_genes[gtf_genes$chr == cpg_chr, ]
+  empty_result <- data.frame(
+    CpG = cpg,
+    Best_gene = NA_character_,
+    Gene_type = NA_character_,
+    Distance_to_TSS = NA_real_,
+    row.names = NULL
+  )
+
+  if (is.na(cpg_chr) || is.na(cpg_pos)) {
+    return(empty_result)
+  }
+
+  genes_same_chr <- gtf_genes[gtf_genes$chr == cpg_chr, , drop = FALSE]
 
   if (nrow(genes_same_chr) == 0) {
-    return(data.frame(
-      CpG = cpg,
-      Best_gene = NA,
-      Gene_type = NA,
-      Distance_to_TSS = NA
-    ))
+    return(empty_result)
   }
 
   genes_same_chr$Distance_to_TSS <- abs(genes_same_chr$TSS - cpg_pos)
 
-  # Prefer protein-coding genes if they are among the closest candidates
-  min_distance <- min(genes_same_chr$Distance_to_TSS, na.rm = TRUE)
-  closest_genes <- genes_same_chr[
-    genes_same_chr$Distance_to_TSS == min_distance,
+  genes_same_chr <- genes_same_chr[
+    is.finite(genes_same_chr$Distance_to_TSS),
+    ,
+    drop = FALSE
   ]
 
-  if ("protein_coding" %in% closest_genes$gene_type) {
-    closest_genes <- closest_genes[closest_genes$gene_type == "protein_coding", ]
+  if (nrow(genes_same_chr) == 0) {
+    return(empty_result)
   }
 
-  best_gene <- closest_genes[1, ]
+  min_distance <- min(genes_same_chr$Distance_to_TSS, na.rm = TRUE)
+
+  closest_genes <- genes_same_chr[
+    genes_same_chr$Distance_to_TSS == min_distance,
+    ,
+    drop = FALSE
+  ]
+
+  # Prefer protein-coding genes only if that still leaves at least one row
+  protein_coding_genes <- closest_genes[
+    closest_genes$gene_type == "protein_coding",
+    ,
+    drop = FALSE
+  ]
+
+  if (nrow(protein_coding_genes) > 0) {
+    closest_genes <- protein_coding_genes
+  }
+
+  if (nrow(closest_genes) == 0) {
+    return(empty_result)
+  }
+
+  best_gene <- closest_genes[1, , drop = FALSE]
 
   data.frame(
     CpG = cpg,
-    Best_gene = best_gene$gene_name,
-    Gene_type = best_gene$gene_type,
-    Distance_to_TSS = best_gene$Distance_to_TSS
+    Best_gene = as.character(best_gene$gene_name),
+    Gene_type = as.character(best_gene$gene_type),
+    Distance_to_TSS = as.numeric(best_gene$Distance_to_TSS),
+    row.names = NULL
   )
 }
 
@@ -3372,11 +3515,25 @@ best_gene_mapping <- do.call(
 
 print(best_gene_mapping)
 ```
-```{r}
+```{r volcano-with-nearest-tss-labels, warning=FALSE, message=FALSE}
+# Volcano plot with nearest-TSS gene labels
 
-# Use CpG ID plus nearest-TSS gene as plot label
+# Make sure the gene mapping is attached to label_data
+if (!"Best_gene" %in% colnames(label_data)) {
+  label_data <- merge(
+    label_data,
+    best_gene_mapping,
+    by = "CpG",
+    all.x = TRUE
+  )
+}
 
-label_data$Plot_label <- paste0(
+label_data <- label_data[order(label_data$p_value), ]
+
+# Use only nearest-TSS gene as plot label
+label_data$Plot_label <- ifelse(
+  is.na(label_data$Best_gene) | label_data$Best_gene == "",
+  label_data$CpG,
   label_data$Best_gene
 )
 
@@ -3407,13 +3564,17 @@ legend("topright",
        bty = "n",
        cex = 0.8)
 ```
+
+
 Interpretation Volcano Plot: The volcano-style plot visualizes CpG-wise methylation differences between the two tumour subgroups. Most significant CpGs were located on the negative delta beta side, indicating higher methylation in subgroup 1 compared with subgroup 2. In total, several CpGs showed both statistical significance and biologically relevant effect sizes, supporting the presence of distinct methylation patterns between the tumour subgroups. The strongest subgroup-associated CpGs included cg23192683, cg16876647, and cg19963025. Since these CpGs were also used for subgroup discovery, this analysis should be interpreted as a characterization of subgroup-driving methylation differences rather than independent validation.
+
+Interpretation Volcano Plot 2: The strongest labelled nearest-TSS genes are LINC00884, ZFP36L2, and ZNRF3-AS1, suggesting that CpGs near these genes contribute most strongly to the methylation-based subgroup separation. Biologically, this supports the idea that the two tumour subgroups represent different epigenetic states, with subgroup 1 showing a more hypermethylated pattern at key subgroup-associated CpGs. The gene labels should be interpreted as annotation-based nearest-TSS mappings, not proof that methylation directly regulates those genes.
 
 Interpretation Boxplot: Methylation beta values of the strongest subgroup-associated CpG, cg23192683, across the two tumour subgroups. Subgroup 1 showed consistently higher methylation than subgroup 2, with a large methylation difference (delta beta = -0.52) and significant FDR-adjusted p-value (FDR = 3.8e-08). This CpG therefore represents one of the strongest individual methylation differences contributing to subgroup separation.
 
 
 
-Optional heatmap for the significant CpGs:
+#Optional heatmap for the significant CpGs:
 
 ```{r subgroup-ttest-heatmap, warning=FALSE, message=FALSE}
 
