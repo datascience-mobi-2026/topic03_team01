@@ -2,7 +2,7 @@
 ---
 title: "LUSC DNA Methylation Analysis"
 author: "Ali Samet Binici, Ventsislava Valkova Kaneva, Narine Rani Salem, Sarah Catherina Völmecke Segovia"
-date: "2026"
+date: "July 2026"
 output: html_document
 ---
 
