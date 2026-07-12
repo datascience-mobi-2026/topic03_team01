@@ -1,3 +1,11 @@
+
+---
+title: "LUSC DNA Methylation Analysis"
+author: "Ali Samet Binici, Ventsislava Valkova Kaneva, Narine Rani Salem, Sarah Catherina Völmecke Segovia"
+date: "2026"
+output: html_document
+---
+
 # topic03_team01
 
 ## Data Loading
@@ -166,6 +174,7 @@ cat("GTF rows:", nrow(gtf), "\n")
 ```
 
 ---
+
 # Probe Filtering
 **Author: Ali Samet Binici**  
 **Date: 24.05.2026**
@@ -281,6 +290,8 @@ boxplot(beta_filtered,
 Since the dataset consists of already processed (TCGA-like) beta-values, further distributional normalization (e.g., quantile normalization) is not applied at this stage.
 Such transformations could artificially remove biologically meaningful variation, particularly in cancer methylation data where global methylation shifts are expected. Simple scaling will be done after imputation.
 
+-----
+
 ## Missing Value Check
 **Author: Ventsislava Valkova Kaneva**
 **Date: 25.05.2026**
@@ -293,6 +304,7 @@ row_na <- rowSums(is.na(beta_filtered))
 summary(row_na)
 sum(row_na == ncol(beta_filtered))              # Checking for fully missing CpGs
 ```
+
 Only 3144 missing values across ~ 373,000 CpG x samples matrix. Row-wise analysis indicates that most CpGs contain no missing values, with a maximum of 13 missing observations per CpG.
 Importantly, no CpG is completely missing across all samples, indicating no probe-level failure.
 This is a very low missingness rate, therefore, simple median imputation is appropriate and does not distort data structure.
@@ -329,11 +341,14 @@ boxplot(beta_imputed[,1:10],
         las = 2)
 
 ```
+
 Median imputation is used because methylation beta-values are bounded between 0 and 1 and show a bimodial distribution. The median is more robust than the mean, especially in the presence of biological variability and outliers common in cancer methylation data.
 
 Mean imputation is also avoided because it can be influenced by extreme values and may distort CpG-specific methylation patterns.
 
 Normal-model or distribution-based imputation are also not used because beta-values are not normally distributed and do not meet the assumptions required for those methods.
+
+--------
 
 ## Quantile Normalization
 
@@ -359,9 +374,11 @@ boxplot(beta_scaled,
         las = 2,
         main = "Beta-value distributions after quantile normalization")
 ```
+
 Quantile normalization is used in order to make samples comparable.
 
 __________________________________________________
+
 # Outlier Detection
 **Authors: Ali Samet Binici & Ventsislava Valkova Kaneva**  
 **Date: 25.05.2026**
@@ -473,8 +490,10 @@ if (any(pca_scores$Outlier)) {
   cat("No outliers detected\n")
 }
 ```
+
 PC1 explains 32.2% of the variance and separates the samples into two groups: the tight cluster on the right corresponds to the normal samples, while the tumour samples spread widely across the left side. This confirms that tissue status is the dominant source of variation in the data. The greater spread among tumour samples reflects their higher biological heterogeneity. No sample exceeded the 3 SD threshold on PC1 or PC2, so no outliers were flagged and all samples were retained.
 
+-------
 
 ## Sample Correlation-Based Outlier Detection
 
@@ -544,7 +563,10 @@ if (any(outliers_cor)) {
   cat("No outliers detected\n")
 }
 ```
+
 All samples show high mean pairwise correlations (above 0.85), indicating consistent methylation profiles across the dataset. One sample falls below the 3 SD threshold (red bar) and is therefore flagged as a correlation outlier. Since this sample was not flagged in the PCA-based detection, the deviation is mild and does not clearly indicate a technical failure, so it was retained for downstream analysis.
+
+-------
 
 ## Outlier Detection Summary
 
@@ -571,6 +593,7 @@ if (length(consensus) > 0) {
   cat("No consensus outliers detected across both methods\n")
 }
 ```
+
 No outlier is being detected by both methods.
 ________________________________
 
@@ -599,7 +622,10 @@ hist(beta_values_sample,
      xlab = "Beta-value",
      ylab = "Frequency")
 ```
+
 The histogram shows the distribution of methylation beta-values after probe filtering. The distribution is bimodal, with many CpG sites showing either low or high methylation values.
+
+-------
 
 ## Distribution Analysis by Sample Type
 
@@ -656,6 +682,7 @@ hist(normal_sample,
 
 par(mfrow = c(1, 1))
 ```
+
 The histograms provide a first visual comparison of methylation beta-value distributions between tumour and normal samples.
 __________________________________________________________
 
@@ -708,6 +735,7 @@ boxplot(Median_beta_value ~ Sample_type,
 wilcox.test(Median_beta_value ~ Sample_type,
             data = sample_level_data)
 ```
+
 This second boxplot compares the median methylation level per sample between
 tumour and normal tissue. It is useful because each sample contributes one value,making the comparison less dominated by the very large number of CpG sites.The Wilcoxon test is used as a non-parametric test because methylation beta-values are not normally distributed.The median line inside each box represents the central methylation level of each group. The box itself shows the interquartile range,meaning the middle 50% of beta-values. Differences between the two boxes suggest that methylation patterns differ between tumour and normal tissue.
 
@@ -845,8 +873,10 @@ legend("topright",
        cex    = 0.6,
        box.lwd = 0.5)
 ```
+
 All samples show the expected bimodal distribution. Normal samples (blue) are tightly clustered, while tumour samples (red) are more variable and show increased density at intermediate beta values.
 
+--------
 
 ## Methylation Variability Across CpG Sites
 
@@ -885,6 +915,7 @@ legend("topright",
        lty    = 2,
        lwd    = 1.5)
 ```
+
 Most CpGs show low variability, with the distribution concentrated below SD = 0.15. Only a small fraction of probes exceeds the SD = 0.2 and SD = 0.3 thresholds. These highly variable CpGs form the long right tail of the distribution and are the most informative for downstream analyses.
 
 
@@ -900,9 +931,10 @@ cat("SD range:", round(min(top_cpgs), 4), "to", round(max(top_cpgs), 4), "\n")
 cat("Top 10 most variable CpGs:\n")
 print(round(head(top_cpgs, 10), 4))
 ```
+
 The 1000 most variable CpGs are selected by ranking all probes by their standard deviation. This subset is used for downstream analyses such as clustering and PCA, where restricting the input to informative probes reduces noise and computational cost without discarding relevant signal.
 
-_______________________________________________
+-------
 
 # Clustering & Subgroup-Identification 
 
@@ -938,6 +970,7 @@ tissue_group <- ifelse(sample_type_aligned == "Primary solid Tumor", "Tumour",
 tissue_group <- factor(tissue_group, levels = c("Tumour", "Normal", "Other"))
 print(table(tissue_group))
 ```
+
 # This output shows how many tumour, normal, and other samples are included.
 
 ```{r}
@@ -1000,6 +1033,7 @@ legend("topright",
        title = "Tissue type",
        bty = "n")
 ```
+
 # The PCA plot shows whether tumour and normal samples separate.
 
 PCA of the most variable CpG sites showed a clear separation between tumour and normal samples. PC1 explained 56.9% of the total variance and separated normal samples from tumour samples, indicating that tissue status is the dominant source of methylation variation. Normal samples formed a compact cluster, whereas tumour samples were more widely dispersed, suggesting higher methylation heterogeneity within tumour samples.
@@ -1074,6 +1108,7 @@ plot(candidate_k, mean_silhouette,
 # Mark the selected subgroup number.
 abline(v = best_k, col = "#D95F8D", lty = 2)
 ```
+
 The plot helps justify the chosen number of tumour subgroups. The subgroup number with the highest mean silhouette width is considered the best-supported clustering option among those tested. Higher silhouette values indicate clearer separation between subgroups, while low values suggest weak or uncertain subgroup structure.
 
 
@@ -1224,6 +1259,7 @@ boxplot(Mean_beta ~ Subgroup,
         xlab = "",
         ylab = "Mean beta value")
 ```
+
 This chunk summarizes methylation levels across the selected subgroup CpGs for each tumour sample. Mean and median beta-values are calculated per sample, then averaged by tumour subgroup. The boxplot shows whether one subgroup has generally higher methylation than the other across the CpGs used for subgroup analysis.
 
 Across the selected variable CpGs used for tumour subgroup clustering, tumour subgroup 1 showed higher average methylation than tumour subgroup 2. This suggests that the identified subgroups differ in their methylation profiles, supporting the biological relevance of the clustering result.
@@ -1257,9 +1293,11 @@ if (length(levels(tumour_subgroup_aligned)) >= 2) {
   print(subgroup_distinguishing_cpgs)
 }
 ```
+
 To further describe the methylation-based tumour subgroups, CpGs with the largest average methylation differences between the identified subgroups were extracted.The strongest subgroup-distinguishing CpGs showed beta-value differences of approximately 0.50 to 0.58, indicating substantial methylation differences between the two candidate tumour subgroups. These CpGs may help explain the separation observed in the clustering analysis, but should be interpreted as exploratory because they were derived from the same selected CpG set used for subgroup discovery.
 
 _____________________________________________________
+
 ***Author: Ventsislaava Valkova Kaneva***
 ***Date: 12.06.2026***
 
@@ -1292,6 +1330,7 @@ p_values <- apply(m_values, 1, function(cpg) {
 ```
 
 This chunk iterates over every row of the M-value matrix (one row per CpG probe) and performs a Welch two-sample t-test comparing M-values between tumour and normal samples.
+
 -------
 
 ## Testing correction using Benjamini-Hochberg False Discovery rate control
@@ -1304,6 +1343,7 @@ p_adj <- p.adjust(p_values, method = "BH")
 
 Since methylation analysis involves testing hundreds of thousands of CpG sites independently, multiple testing correction is required to control for false positives. 
 The Benjamini–Hochberg procedure is applied to adjust p-values by controlling the false discovery rate (FDR), which limits the expected proportion of falsely declared significant CpGs among all significant results.
+
 --------
 
 ## Effect size
@@ -1336,6 +1376,7 @@ dm_sig <- dm_results[
 ```
 
 A delta beta of 0.2 corresponds directly to a 20 percentage point difference in methylation between groups. The significance threshold of FDR < 0.05 and |Δβ| > 0.2 filters for CpGs that are both statistically significant and biologically meaningful, reducing the risk of retaining sites with negligible effect sizes.
+
 ---------
 
 ## Basic summary (for overview)
@@ -1347,6 +1388,7 @@ cat("Total significant CpGs:", nrow(dm_sig), "\n")
 cat("Hypermethylated:", sum(dm_sig$delta_beta > 0), "\n")
 cat("Hypomethylated:", sum(dm_sig$delta_beta < 0), "\n")
 ```
+
 --------
 
 ## Volcano plot 
@@ -1474,6 +1516,7 @@ Tumour and normal samples show widespread differential methylation, with a large
 Each dot represents one CpG, with grey dots indicating non-significant CpGs, pink dots hypermethylated CpGs and blue dots hypomethylated CpGs in tumour relative to normal tissue. The dashed horizontal line marks the significance threshold (FDR = 0.05) and the dashed vertical line marks zero effect. 
 
 The top 20 CpGs with the largest effect size (delta beta) are highlighted in red, all of which are hypermethylated in tumour samples. These represent the most biologically meaningful methylation changes and are investigated further below.
+
 -----------------
 
 ## Identification of Genes Corresponding to Top CpGs
@@ -1511,6 +1554,7 @@ HOXD9 -> The HOXD9 hypermethylation is a common epigenetic modification in thymi
 MCIDAS -> involved in cilia development, DNA regulation, and multiciliogenesis. While MCIDAS hypermethylation has been reported in colorectal cancer progression (https://www.mdpi.com/1422-0067/18/3/535), no studies to date have specifically investigated its methylation or functional role in LUSC.
 -
 PAX6 -> TSG (https://doi.org/10.1038/s41598-018-23417-z); Hypermethylation has been directly linked to poor prognosis in NSCLC, correlating with advanced tumour stage and reduced overall survival (https://pmc.ncbi.nlm.nih.gov/articles/PMC4637690/)
+
 ---------
 
 ## Heatmap of Top Differentially Methylated CpGs
@@ -1654,16 +1698,17 @@ abline(v = 0, col = "black", lwd = 1)
 legend("bottomright", legend = c("Positive loading", "Negative loading"), fill   = c("red", "steelblue"), bty    = "n", cex    = 0.8)
 ```
 
-Positive PC1 loadings indicate CpGs that are more methylated in the direction
-of one group (tumour or normal), while negative loadings indicate the opposite.
-The CpGs shown here are the strongest drivers of the tumour vs normal separation
- in the PCA plot.
+Positive PC1 loadings indicate CpGs that are more methylated in the direction of one group (tumour or normal), while negative loadings indicate the opposite.
+The CpGs shown here are the strongest drivers of the tumour vs normal separation in the PCA plot.
 
 ```{r}
 # Confirming top 20 most influential CpGs according to PC1 loadings are also present in "dm_sig" 
 cat("Top 20 PC1 CpGs also in dm_sig:", sum(top20_names %in% dm_sig$CpG), "/ 20\n")
 ```
+
 All 20 CpGs with the strongest influence on PC1 are also present in the differentially methylated CpGs list, confirming that the tumour vs normal separation observed in PCA is statistically supported.
+
+---------
 
 # Gene Mapping
 **Author: Ali Samet Binici**
@@ -1680,6 +1725,7 @@ which genes of interest show significant differential methylation.
 top20_coords <- ano[top20_names, c("Chromosome", "Start", "End")]
 head(top20_coords)
 ```
+
 The genomic coordinates of the top 20 PC1 CpGs are retrieved from the annotation file. Each CpG spans a single base position and is located on a different chromosome, showing that the probes driving PC1 are distributed genome-wide rather than clustered in one region. These coordinates are required for the subsequent mapping of CpGs to overlapping genes.
 
 ```{r}
@@ -1758,6 +1804,7 @@ for (gene in c("TBX4", "TRIM15")) {
 Both TBX4 and TRIM15 show significant differential methylation. TBX4 is predominantly hypermethylated in tumour samples, suggesting epigenetic silencing, while TRIM15 is mostly hypomethylated.
 
 __________________________________________
+
 ***Author: Ventsislava Valkova Kaneva***
 ***Date: 16.06.2026***
 
@@ -1778,6 +1825,7 @@ prop.table(table(sig_cgi))
 ```
 
 The distribution of CpG island annotations was tabulated for both all significant CpGs and the top 20 CpGs. These summaries provide the basis for comparing the genomic locations of the strongest methylation changes.
+
 ---------
 
 ## Comparison of CpG Island Distributions
@@ -1843,6 +1891,7 @@ This suggests that the largest methylation changes occur preferentially at promo
 ° North Shelf – 2–4 kb upstream of a CpG island.
 ° South Shelf – 2–4 kb downstream of a CpG island.
 ° Open Sea – more than 4 kb from any CpG island.
+
 ____________________________________________________________
 
 # TBX4 and TRIM15 Methylation Analysis
@@ -1891,6 +1940,7 @@ for (gene in c("TBX4", "TRIM15")) {
 
 The genomic coordinates of TBX4 and TRIM15 are retrieved from the GTF annotation. For each gene, all CpGs located within its start and end positions are identified, and this set is then intersected with the significantly differentially methylated CpGs from the tumour–normal comparison. TBX4 contains 21 and TRIM15 contains 10 significant CpGs, which are used for the gene-level methylation visualisation.
 
+----------
 
 ## Methylation Boxplot: Tumour vs Normal
 
@@ -1949,14 +1999,13 @@ par(mfrow = c(1, 1))
 dev.copy(pdf, "output/TBX4_TRIM15_boxplot.pdf", width = 10, height = 6)
 dev.off()
 ```
-TBX4 shows markedly higher methylation in tumour samples (median beta ~0.6) 
-compared to normal samples (median beta ~0.25), indicating strong hypermethylation 
-in tumour tissue. This is consistent with epigenetic silencing of TBX4 in LUSC.
 
-TRIM15 shows the opposite pattern — tumour samples have lower methylation 
-(median beta ~0.45) than normal samples (median beta ~0.63), suggesting 
+TBX4 shows markedly higher methylation in tumour samples (median beta ~0.6) compared to normal samples (median beta ~0.25), indicating strong hypermethylation in tumour tissue. This is consistent with epigenetic silencing of TBX4 in LUSC.
+
+TRIM15 shows the opposite pattern — tumour samples have lower methylation (median beta ~0.45) than normal samples (median beta ~0.63), suggesting 
 hypomethylation in tumour tissue and a potentially different regulatory mechanism.
 
+----------
 
 ## Hypo vs Hyper Summary
 
@@ -1988,20 +2037,17 @@ barplot(c(Hypermethylated = n_hyper, Hypomethylated = n_hypo),
 par(mfrow = c(1, 1))
 ```
 
-TBX4 shows a completely one-directional pattern — all 21 significant CpGs are 
-hypermethylated in tumour samples, with zero hypomethylated CpGs. This strongly 
-supports epigenetic silencing of TBX4 through promoter hypermethylation in LUSC.
+TBX4 shows a completely one-directional pattern — all 21 significant CpGs are hypermethylated in tumour samples, with zero hypomethylated CpGs. This strongly supports epigenetic silencing of TBX4 through promoter hypermethylation in LUSC.
 
-TRIM15 shows a mixed but predominantly hypomethylated pattern — 7 out of 10 
-significant CpGs are hypomethylated in tumour samples, while 3 are hypermethylated. 
-This suggests loss of methylation at TRIM15 in tumour tissue, which may reflect 
-disruption of gene regulation rather than silencing.
+TRIM15 shows a mixed but predominantly hypomethylated pattern — 7 out of 10 significant CpGs are hypomethylated in tumour samples, while 3 are hypermethylated. This suggests loss of methylation at TRIM15 in tumour tissue, which may reflect disruption of gene regulation rather than silencing.
 
 _____________________________________
 
 # Author: Narine Rani Salem
 # Date: 23.06.2026
+
 # Summary of Differential Methylation Trends
+
 ```{r}
 # Author: Narine Rani Salem
 n_hyper <- sum(dm_sig$delta_beta > 0, na.rm = TRUE)
@@ -2022,12 +2068,14 @@ barplot(summary_counts,
 text(x = c(0.7, 1.9), y = summary_counts, labels = summary_counts, pos = 3, cex = 1, font = 2)
 
 ```
+
 It counts how many individual CpG sites met the strict cutoff criteria ($FDR < 0.05$ and $|\Delta\beta| > 0.2$).
 -Hypermethylated (Pink Bar): The number of CpG sites that gained methylation in the tumor samples compared to healthy tissue.
 -Hypomethylated (Blue Bar): The number of CpG sites that lost methylation in the tumor samples compared to healthy tissue.
 
 
 # Target Gene CpG Methylation Profiles (TBX4 & TRIM15)
+
 ```{r}
 # Author: Narine Rani Salem
 # Extract CpGs and build distribution plots for TBX4 and TRIM15
@@ -2111,14 +2159,18 @@ if (nrow(trim15_data) > 0) {
 
 par(mfrow = c(1, 1)) 
 ```
+
 -For TBX4: most CpGs have positive delta beta values and are therefore mainly hypermethylated in tumour tissue
 -For TRIM15: most CpGs have negative delta beta values and are therefore mainly hypomethylated in tumour tissue
+
+---------
 
 # Author: Narine Rani Salem
 # Date: 24.06.2026
 
 # LASSO Regression
 # Classification & Predictive Biomarker Discovery (LASSO)
+
 ```{r}
 # Author: Narine Rani Salem
 # Fit an optimized penalized logistic regression model to classify sample status
@@ -2160,8 +2212,10 @@ lasso_coefficients_df <- data.frame(Feature = active_features, Coefficient = act
 cat("\n=== CHOSEN MINIMAL SPECIFIC DIAGNOSTIC CPG BIOMARKERS ===\n")
 print(lasso_coefficients_df)
 ```
+
 The LASSO model shows that the error decreases when useful CpGs are included. After a certain point, adding more CpGs does not improve the model much. Therefore, a smaller number of CpGs is enough to distinguish tumour from normal samples.
 
+-------------
 
 # Author: Narine Rani Salem
 # Date: 28.06.2026
@@ -2336,6 +2390,7 @@ legend(
   bty    = "n"
 )
 ```
+
 This plot shows that the beta value of cg17508991 alone can strongly distinguish between tumour and normal samples. 
 At low beta values, the predicted probability of being tumour is close to 0, whereas higher beta values lead to a predicted probability close to 1.
 
@@ -2361,6 +2416,8 @@ cat("Training R²:             ", round(r2_values[1], 4), "\n")
 cat("Leave-one-out CV R²:     ", round(loo_r2,        4), "\n")
 cat("(Use the LOO R² for reporting — it's the honest estimate)\n")
 ```
+
+------------
 
 ## Violin plot of best CpG
 **Author: Narine Rani Salem**  
@@ -2478,8 +2535,10 @@ cat("\n=== Gene mapping for selected CpG ===\n")
 print(best_cpg_gene_mapping, row.names = FALSE)
 ```
   
-  
+-------
+
 # Violin plot 
+
 ```{r}
 # Author: Narine Rani Salem
 
@@ -2540,6 +2599,8 @@ ggsave(
   units = "in"
 )
 ```
+
+---------
 
 ## Subgroup-specific CpGs and genes
 **Author: Narine Rani Salem**  
@@ -2698,6 +2759,7 @@ Positive Delta_beta means: higher methylation in subgroup 1
 Negative Delta_beta means: higher methylation in subgroup 2
 In this figure all top CpGs have positive delta beta, so they are mainly more methylated in subgroup 1.
 
+-----------
 
 ## Subgroup CpG significance plot
 **Author: Narine Rani Salem**  
@@ -2723,10 +2785,13 @@ text(subgroup_final_result$Delta_beta,
      pos = 3,
      cex = 0.6)
 ```
+
 This plot shows the subgroup-specific CpGs according to their methylation difference and statistical significance. 
 The x-axis shows the methylation difference between subgroup 1 and subgroup 2 with the help of delta beta. 
 The y-axis shows the adjusted p-value as -log10, so higher points are more statistically significant.
 The CpGs shown here have positive delta beta values, meaning they are more methylated in subgroup 1 compared with subgroup 2. This suggests that these CpGs may contribute to the methylation differences between the tumour subgroups.
+
+-------------
 
 ## LASSO regression for tumour subgroups
 **Author: Narine Rani Salem**  
@@ -2867,8 +2932,10 @@ legend("topleft",
        lwd = c(NA, NA, 3),
        bty = "n")
 ```
+
 The LASSO logistic regression model shows a clear separation between the two tumour subgroups. Subgroup 2 samples have low LASSO scores and predicted probabilities close to 0, while subgroup 1 samples have higher scores and probabilities close to 1. This suggests that the selected CpGs contain methylation patterns that distinguish the tumour subgroups.
-------------------------------------------------------
+
+__________________________
 
 # Analyzing tumour-subgroup age-gender bias
 **Author: Sarah Catherina Voelmecke Segovia**
@@ -2978,6 +3045,7 @@ Gender composition was visualized across the methylation-derived tumour subgroup
 The tumour samples in this cohort were predominantly male, reflecting the male-biased composition often observed in LUSC datasets. However, this gender imbalance did not appear to drive subgroup formation, since both methylation-derived tumour subgroups were largely male and showed no clear gender-specific separation.
 
 ------------------------------------------------------------------------------------------
+
 # Tumor-Subgroup T-test
 **Author: Sarah Catherina Völmecke Segovia**
 **Date: 26.06.2026**
@@ -3150,6 +3218,7 @@ write.csv(
   row.names = FALSE
 )
 ```
+
 Among all 500 subgroup-defining CpGs, 85 CpGs were significantly different between the subgroups after FDR correction, and 84 also showed a biologically relevant methylation difference of |delta beta| > 0.2. Most of the strongest CpGs showed negative delta beta values, indicating higher methylation in subgroup 1 compared with subgroup 2. In the Top 20 most variable CpGs, only cg16876647 remained significant after FDR correction, suggesting that this CpG is one of the strongest individual markers of subgroup separation.
 
 Because the same CpGs were used for subgroup discovery, this analysis should be interpreted as a characterization of subgroup-driving methylation differences rather than independent validation.
@@ -3228,6 +3297,7 @@ mtext(
   cex = 0.8
 )
 ```
+
 The volcano plot shows that a substantial number of CpGs differ between tumour subgroup 1 and subgroup 2, with most significant CpGs located on the negative delta beta side. Since delta beta is calculated as subgroup 2 - subgroup 1, negative values mean that these CpGs are more methylated in subgroup 1. This suggests that subgroup 1 has a more hypermethylated profile at several subgroup-associated CpG sites.
 
 The boxplot focuses on the strongest CpG, cg23192683. Subgroup 1 shows consistently high methylation beta-values around 0.85, while subgroup 2 shows much lower and more variable methylation values. The large delta beta of -0.52 and very low FDR of 3.8e-08 indicate that this CpG strongly distinguishes the two tumour subgroups.
@@ -3486,7 +3556,7 @@ Interpretation Volcano Plot 2: The strongest labelled nearest-TSS genes are LINC
 
 Interpretation Boxplot: Methylation beta values of the strongest subgroup-associated CpG, cg23192683, across the two tumour subgroups. Subgroup 1 showed consistently higher methylation than subgroup 2, with a large methylation difference (delta beta = -0.52) and significant FDR-adjusted p-value (FDR = 3.8e-08). This CpG therefore represents one of the strongest individual methylation differences contributing to subgroup separation.
 
-
+-----------------------
 
 #Optional heatmap for the significant CpGs:
 
@@ -3538,6 +3608,7 @@ legend("topright",
        bty = "n",
        cex = 0.8)
 ```
+
 Heatmap of the top subgroup-associated CpGs identified by Welch t-tests. Tumour subgroup 1 shows consistently higher methylation across many CpGs, whereas tumour subgroup 2 shows lower and more heterogeneous methylation patterns. This is consistent with the negative delta beta values observed in the Welch t-test analysis and supports distinct methylation profiles between the two tumour subgroups.
 
 In the heatmap and boxplot, subgroup 1 shows a relatively consistent pattern: many subgroup-associated CpGs are highly methylated across almost all subgroup 1 samples. Subgroup 2, in contrast, is generally lower methylated, but not uniformly so. Some subgroup 2 samples show stronger methylation at certain CpGs, while others show much lower methylation. This creates a more mixed color pattern in the heatmap and a wider spread in the boxplot.
