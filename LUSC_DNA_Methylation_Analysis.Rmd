@@ -1,73 +1,17 @@
 # topic03_team01
 
-# Data loading
-
-```{r}
-# Ventsislava
-knitr::opts_knit$set(root.dir = "/Users/ventsislavakaneva/Documents/GitHub/topic03_team01")
-
-meth <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/LUSC_methylation_data.csv",
-                 row.names = 1,
-                 header = TRUE,
-                 check.names = TRUE)
-
-ano <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/CpG_annotation.csv",
-                row.names = 1,
-                header = TRUE,
-                check.names = TRUE)
-
-sample_sheet <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team01/LUSC_sample_sheet.csv",
-                         row.names = 1,
-                         header = TRUE,
-                         check.names = TRUE)
-```
-
----
-
 ## Data Loading
 
 ```{r}
-# Author: Ali Samet Binici
+# Data loading (shared setup, consolidated by Ali Samet Binici)
 
-#meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
-#                           row.names = 1)
-#sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
-#                            row.names = 1)
-#ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
- #                           row.names = 1)
-#=======
-#meth    <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_methylation_data.csv",
- #                          row.names = 1)
-#sample_sheet       <- read.csv("~/Desktop/Bioinfo LUSC/LUSC_sample_sheet.csv",
- #                           row.names = 1)
-#ano <- read.csv("~/Desktop/Bioinfo LUSC/CpG_annotation.csv",
- #                           row.names = 1)
-#>>>>>>> 680cbfaa8460aef7051807953703b243a87c7991
+meth <- read.csv("data/LUSC_methylation_data.csv", row.names = 1, header = TRUE, check.names = TRUE)
 
+ano <- read.csv("data/CpG_annotation.csv", row.names = 1, header = TRUE, check.names = TRUE)
+
+sample_sheet <- read.csv("data/LUSC_sample_sheet.csv", row.names = 1, header = TRUE, check.names = TRUE)
 ```
 
----
-# Data loading
-```{r}
-# Author: Narine Rani Salem
-
-#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
-
-```
-
-# Data loading
-```{r}
-# Author: Sarah Catherina Völmecke Segovia
-
-#setwd("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt")
-
-#meth <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_methylation_data.csv", row.names = 1)
-#sample_sheet <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/LUSC_sample_sheet.csv", row.names = 1)
-#ano <- read.csv("/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/CpG_annotation.csv", row.names = 1)
-
-```
 
 ```{r project-setup-portable, warning=FALSE, message=FALSE}
 # Portable setup: loads data and recreates core objects if missing
@@ -75,13 +19,7 @@ sample_sheet <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team
 # AI support due to data loading and code running issues
 
 find_project_dir <- function() {
-  candidates <- c(
-    getwd(),
-    "/Users/catherinavolmecke/Desktop/Bioinfo-Projekt",
-    "~/Desktop/Bioinfo-Projekt",
-    "~/Desktop/Bioinfo LUSC",
-    "C:/Users/Lenovo/Desktop/team3"
-  )
+  candidates <- c("data")
   candidates <- path.expand(candidates)
   needed <- c("LUSC_methylation_data.csv", "CpG_annotation.csv", "LUSC_sample_sheet.csv")
   for (p in candidates) {
@@ -90,18 +28,15 @@ find_project_dir <- function() {
   stop("Could not find the project folder containing the three CSV files.")
 }
 
-project_dir <- find_project_dir()
-setwd(project_dir)
-cat("Using project folder:", project_dir, "\n")
 
 if (!exists("meth")) {
-  meth <- read.csv("LUSC_methylation_data.csv", row.names = 1, check.names = TRUE)
+  meth <- read.csv("data/LUSC_methylation_data.csv", row.names = 1, check.names = TRUE)
 }
 if (!exists("ano")) {
-  ano <- read.csv("CpG_annotation.csv", row.names = 1, check.names = TRUE)
+  ano <- read.csv("data/CpG_annotation.csv", row.names = 1, check.names = TRUE)
 }
 if (!exists("sample_sheet")) {
-  sample_sheet <- read.csv("LUSC_sample_sheet.csv", row.names = 1, check.names = TRUE)
+  sample_sheet <- read.csv("data/LUSC_sample_sheet.csv", row.names = 1, check.names = TRUE)
 }
 
 meth <- as.data.frame(lapply(meth, as.numeric),
@@ -209,7 +144,7 @@ Finally, it prints the dimensions of the main processed matrices and the number 
 ```{r load-gtf, warning=FALSE, message=FALSE}
 # Load GTF gene annotation file
 
-gtf_path <- "/Users/catherinavolmecke/Desktop/Bioinfo-Projekt/gencode.v19.annotation.gtf_withproteinids"
+gtf_path <- "data/gencode.v19.annotation.gtf_withproteinids"
 
 if (!file.exists(gtf_path)) {
   stop("GTF file not found at: ", gtf_path)
@@ -246,17 +181,13 @@ flag how many probes will be removed at each step.
 
 cat("=== PRE-FILTERING SUMMARY ===\n")
 cat("Total probes              :", nrow(meth), "\n")
-cat("Cross-reactive probes     :",
-    sum(ano$Cross.reactive > 0), "\n")
+cat("Cross-reactive probes     :", sum(ano$Cross.reactive > 0), "\n")
 cat("SNP-overlapping probes    :",
     sum(replace(ano$SNPs.3,    is.na(ano$SNPs.3),    0) > 0 |
         replace(ano$SNPs.5,    is.na(ano$SNPs.5),    0) > 0 |
         replace(ano$SNPs.Full, is.na(ano$SNPs.Full), 0) > 0), "\n")
-cat("Sex chromosome probes     :",
-    sum(ano$Chromosome %in% c("chrX", "chrY")), "\n")
+cat("Sex chromosome probes     :", sum(ano$Chromosome %in% c("chrX", "chrY")), "\n")
 ```
-
----
 
 ## Probe Filtering
 
@@ -439,7 +370,6 @@ Outlier detection is performed on the imputed and on scaled beta-value matrix us
 complementary approaches: Principal Component Analysis (PCA) and 
 sample-to-sample correlation. 
 
----
 
 ## PCA-Based Outlier Detection
 
@@ -543,8 +473,8 @@ if (any(pca_scores$Outlier)) {
   cat("No outliers detected\n")
 }
 ```
+PC1 explains 32.2% of the variance and separates the samples into two groups: the tight cluster on the right corresponds to the normal samples, while the tumour samples spread widely across the left side. This confirms that tissue status is the dominant source of variation in the data. The greater spread among tumour samples reflects their higher biological heterogeneity. No sample exceeded the 3 SD threshold on PC1 or PC2, so no outliers were flagged and all samples were retained.
 
----
 
 ## Sample Correlation-Based Outlier Detection
 
@@ -614,8 +544,7 @@ if (any(outliers_cor)) {
   cat("No outliers detected\n")
 }
 ```
-
----
+All samples show high mean pairwise correlations (above 0.85), indicating consistent methylation profiles across the dataset. One sample falls below the 3 SD threshold (red bar) and is therefore flagged as a correlation outlier. Since this sample was not flagged in the PCA-based detection, the deviation is mild and does not clearly indicate a technical failure, so it was retained for downstream analysis.
 
 ## Outlier Detection Summary
 
@@ -820,7 +749,6 @@ head(sample_sheet$TCGA.ID)
 # Author: Ventsislava Valkova Kaneva
 # AI assistance: Plot formatting and annotation setup were developed with assistance from OpenAI ChatGPT and reviewed by the author.
 
-install.packages("pheatmap")
 
 library(pheatmap)
 
@@ -867,7 +795,6 @@ _________________________________________________
 **Author: Ali Samet Binici**
 **Date: 03.06.2026**
 
----
 
 ## Per-Sample Density Plot
 
@@ -877,6 +804,7 @@ differences in methylation profiles.
 
 ```{r}
 # Author: Ali Samet Binici
+# AI Assistance
 
 # Extract sample type from TCGA barcodes 
 sample_code_density <- substr(colnames(beta_imputed), 14, 15)
@@ -917,8 +845,8 @@ legend("topright",
        cex    = 0.6,
        box.lwd = 0.5)
 ```
+All samples show the expected bimodal distribution. Normal samples (blue) are tightly clustered, while tumour samples (red) are more variable and show increased density at intermediate beta values.
 
----
 
 ## Methylation Variability Across CpG Sites
 
@@ -957,6 +885,8 @@ legend("topright",
        lty    = 2,
        lwd    = 1.5)
 ```
+Most CpGs show low variability, with the distribution concentrated below SD = 0.15. Only a small fraction of probes exceeds the SD = 0.2 and SD = 0.3 thresholds. These highly variable CpGs form the long right tail of the distribution and are the most informative for downstream analyses.
+
 
 ```{r}
 # Author: Ali Samet Binici
@@ -970,6 +900,8 @@ cat("SD range:", round(min(top_cpgs), 4), "to", round(max(top_cpgs), 4), "\n")
 cat("Top 10 most variable CpGs:\n")
 print(round(head(top_cpgs, 10), 4))
 ```
+The 1000 most variable CpGs are selected by ranking all probes by their standard deviation. This subset is used for downstream analyses such as clustering and PCA, where restricting the input to informative probes reduces noise and computational cost without discarding relevant signal.
+
 _______________________________________________
 
 # Clustering & Subgroup-Identification 
@@ -1424,22 +1356,24 @@ cat("Hypomethylated:", sum(dm_sig$delta_beta < 0), "\n")
 To enable biological interpretation of the most differentially methylated CpGs, gene coordinates were extracted from the GENCODE v19 genome annotation. This allows CpG sites to be mapped to overlapping genes for downstream analysis.
 
 ```{r}
-# Author: Ventsislava Valkova Kaneva
+# GTF gene annotation (shared setup, consolidated by Ali Samet Binici)
+# Original Code: Ventsislava Valkova Kaneva
 # Date: 21.06.2026
 # AI assistance: Code for parsing the GTF annotation file and extracting gene names was developed with assistance from OpenAI ChatGPT and reviewed by the author.
 
-# Gene extraction
-gtf <- read.table("Data_Analysis_LUSC/gencode.v19.annotation.gtf",
+gtf <- read.table("data/gencode.v19.annotation.gtf_withproteinids",
                   sep = "\t",
                   quote = "",
                   comment.char = "#",
                   stringsAsFactors = FALSE)
 
-colnames(gtf) <- c("chr", "source", "feature", "start", "end", 
-                    "score", "strand", "frame", "attributes")
+colnames(gtf) <- c("chr", "source", "feature", "start", "end",
+                   "score", "strand", "frame", "attributes")
 
+# Keep only gene-level entries
 gtf_genes <- gtf[gtf$feature == "gene", ]
 
+# Extract the gene name from the attributes column
 extract_gene_name <- function(attributes) {
   m <- regmatches(attributes, regexpr('gene_name "[^"]*"', attributes))
   if (length(m) == 0) return(NA)
@@ -1447,6 +1381,9 @@ extract_gene_name <- function(attributes) {
 }
 
 gtf_genes$gene_name <- sapply(gtf_genes$attributes, extract_gene_name)
+
+cat("GTF rows:", nrow(gtf), "\n")
+cat("Genes loaded:", nrow(gtf_genes), "\n")
 ```
 
 ### Plotting the volcano plot
@@ -1678,26 +1615,6 @@ layout(1)
 The heatmap shows consistently high methylation across the selected CpGs in tumour samples, whereas normal samples exhibit greater variability. This pattern suggests that hypermethylation in LUSC reflects amplification of existing epigenetic variation rather than the emergence of entirely novel methylation states.
 ______________________________________
 
-
-```{r}
-# Author: Narine Rani Salem
-
-# Reading the GTF file
-gtf <- read.table("C:/Users/Lenovo/Desktop/team3/gencode.v19.annotation.gtf_withproteinids",
-                  sep = "\t",
-                  quote = "",
-                  comment.char = "#",
-                  stringsAsFactors = FALSE)
-
-colnames(gtf) <- c("chr", "source", "feature", "start", "end", 
-                    "score", "strand", "frame", "attributes")
-
-# Taking out only the gene lines
-
-gtf_genes <- gtf[gtf$feature == "gene", ]
-```
----
-
 # CpGs with Most Influence on PC1
 **Author: Ali Samet Binici**
 **Date: 16.06.2026**
@@ -1719,6 +1636,7 @@ top20_pc1 <- pc1_loadings_sorted[1:20]
 cat("=== TOP 20 CpGs DRIVING PC1 ===\n")
 print(round(top20_pc1, 4))
 ```
+The top 20 CpGs all show similar loading magnitudes (~0.061–0.066), indicating that PC1 is not driven by a few dominant probes but by many CpGs contributing jointly. These CpGs separate tumour from normal samples most strongly and are therefore candidates for further inspection.
 
 ```{r}
 # Author: Ali Samet Binici
@@ -1756,37 +1674,17 @@ the GENCODE v19 reference annotation. This allows us to identify which
 genes are associated with the CpGs driving tumour vs normal separation and
 which genes of interest show significant differential methylation.
 
-```{r}
-# Author: Ali Samet Binici
-
-# Reading the GTF file
-gtf <- read.table("~/Desktop/Bioinfo LUSC/gencode.v19.annotation.gtf_withproteinids",
-                  sep = "\t",
-                  quote = "",
-                  comment.char = "#",
-                  stringsAsFactors = FALSE)
-
-colnames(gtf) <- c("chr", "source", "feature", "start", "end", 
-                    "score", "strand", "frame", "attributes")
-
-# Taking out only the gene lines
-
-gtf_genes <- gtf[gtf$feature == "gene", ]
-
-cat("Genes loaded:", nrow(gtf_genes), "\n")
-
-
-
-```
 
 ```{r}
 # Getting coordinates of top 20 PC1 CpGs
 top20_coords <- ano[top20_names, c("Chromosome", "Start", "End")]
 head(top20_coords)
 ```
+The genomic coordinates of the top 20 PC1 CpGs are retrieved from the annotation file. Each CpG spans a single base position and is located on a different chromosome, showing that the probes driving PC1 are distributed genome-wide rather than clustered in one region. These coordinates are required for the subsequent mapping of CpGs to overlapping genes.
 
 ```{r}
 # Extract gene name from GTF attributes column
+# AI Assistance
 extract_gene_name <- function(attributes) {
   m <- regmatches(attributes, regexpr('gene_name "[^"]*"', attributes))
   if (length(m) == 0) return(NA)
@@ -1825,6 +1723,13 @@ for (i in seq_len(nrow(top20_gene_mapping))) {
 print(top20_gene_mapping[, c("CpG", "Gene")])
 ```
 ```{r}
+# Get genomic coordinates of the two genes of interest from the GTF annotation
+genes_of_interest <- gtf_genes[
+  gtf_genes$gene_name %in% c("TBX4", "TRIM15"),
+  c("chr", "start", "end", "gene_name")
+]
+
+
 # Find CpGs overlapping TBX4 and TRIM15
 for (gene in c("TBX4", "TRIM15")) {
   gene_info <- genes_of_interest[genes_of_interest$gene_name == gene, ]
@@ -1940,7 +1845,6 @@ This suggests that the largest methylation changes occur preferentially at promo
 ° Open Sea – more than 4 kb from any CpG island.
 ____________________________________________________________
 
-=======
 # TBX4 and TRIM15 Methylation Analysis
 **Author: Ali Samet Binici**
 **Date: 24.06.2026**
@@ -1949,7 +1853,6 @@ TBX4 and TRIM15 were identified as genes of interest through gene mapping of
 differentially methylated CpGs made by me last week. Here I visualise the methylation patterns of their significant CpGs in tumour vs normal samples, and summarise whether each
 gene shows predominantly hypo- or hypermethylation in tumour tissue.
 
----
 
 ## Extracting Significant CpGs for TBX4 and TRIM15
 
@@ -1986,7 +1889,8 @@ for (gene in c("TBX4", "TRIM15")) {
 }
 ```
 
----
+The genomic coordinates of TBX4 and TRIM15 are retrieved from the GTF annotation. For each gene, all CpGs located within its start and end positions are identified, and this set is then intersected with the significantly differentially methylated CpGs from the tumour–normal comparison. TBX4 contains 21 and TRIM15 contains 10 significant CpGs, which are used for the gene-level methylation visualisation.
+
 
 ## Methylation Boxplot: Tumour vs Normal
 
@@ -1994,7 +1898,7 @@ for (gene in c("TBX4", "TRIM15")) {
 # Author: Ali Samet Binici
 # For each gene, plot beta values of significant CpGs in tumour vs normal.
 
-pdf("TBX4_TRIM15_boxplot.pdf", width = 10, height = 6)
+
 
 par(mfrow = c(1, 2))
 
@@ -2041,6 +1945,8 @@ stars <- ifelse(p_val < 0.001, "***",
 
 par(mfrow = c(1, 1))
 
+# Save the same figure as PDF
+dev.copy(pdf, "output/TBX4_TRIM15_boxplot.pdf", width = 10, height = 6)
 dev.off()
 ```
 TBX4 shows markedly higher methylation in tumour samples (median beta ~0.6) 
@@ -2050,7 +1956,7 @@ in tumour tissue. This is consistent with epigenetic silencing of TBX4 in LUSC.
 TRIM15 shows the opposite pattern — tumour samples have lower methylation 
 (median beta ~0.45) than normal samples (median beta ~0.63), suggesting 
 hypomethylation in tumour tissue and a potentially different regulatory mechanism.
----
+
 
 ## Hypo vs Hyper Summary
 
@@ -2127,24 +2033,24 @@ It counts how many individual CpG sites met the strict cutoff criteria ($FDR < 0
 # Extract CpGs and build distribution plots for TBX4 and TRIM15
 
 # Isolate structural gene coordinate entries for target features
-gtf_genes <- gtf[gtf$feature == "gene" & 
+target_genes <- gtf[gtf$feature == "gene" & 
                  (grepl('gene_name "TBX4"', gtf$attributes) | 
                   grepl('gene_name "TRIM15"', gtf$attributes)), ]
 
 # Parse a simplified index column representing cleanly matched symbols
-gtf_genes$gene_name <- ifelse(grepl('gene_name "TBX4"', gtf_genes$attributes), "TBX4", "TRIM15")
+target_genes$gene_name <- ifelse(grepl('gene_name "TBX4"', target_genes$attributes), "TBX4", "TRIM15")
 
 # Setup a clean registry matrix to bind matching statistical values
 target_cpgs_data <- data.frame(CpG = character(), Gene = character(), delta_beta = numeric())
 
 # Cross-reference genomic intervals across the platform annotation ('ano') matrix
-for (i in 1:nrow(gtf_genes)) {
-  current_gene <- gtf_genes$gene_name[i]
+for (i in 1:nrow(target_genes)) {
+  current_gene <- target_genes$gene_name[i]
   
   cpgs_in_gene <- rownames(ano)[
-    ano$Chromosome == gtf_genes$chr[i] &
-    ano$Start >= gtf_genes$start[i] &
-    ano$End <= gtf_genes$end[i]
+    ano$Chromosome == target_genes$chr[i] &
+    ano$Start >= target_genes$start[i] &
+    ano$End <= target_genes$end[i]
   ]
   
 if (length(cpgs_in_gene) > 0) {
@@ -2627,7 +2533,7 @@ p
 # Author: Narine Rani Salem
 # Save plot directly to Desktop as PDF
 ggsave(
-  filename = "C:/Users/Lenovo/Desktop/HCK_methylation_violin_plot.pdf",
+  filename = "output/HCK_methylation_violin_plot.pdf",
   plot = p,
   width = 8,
   height = 5,
