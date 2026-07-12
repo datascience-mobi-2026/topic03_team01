@@ -51,9 +51,9 @@ sample_sheet <- read.csv("/Users/ventsislavakaneva/Documents/GitHub/topic03_team
 ```{r}
 # Author: Narine Rani Salem
 
-meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
-sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
-ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
+#meth <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_methylation_data.csv", row.names = 1)
+#sample_sheet <- read.csv("C:/Users/Lenovo/Desktop/team3/LUSC_sample_sheet.csv", row.names = 1)
+#ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 1)
 
 ```
 
@@ -71,6 +71,7 @@ ano <- read.csv("C:/Users/Lenovo/Desktop/team3/CpG_annotation.csv", row.names = 
 
 ```{r project-setup-portable, warning=FALSE, message=FALSE}
 # Portable setup: loads data and recreates core objects if missing
+# Author: Sarah Catherina Völmecke Segovia
 
 find_project_dir <- function() {
   candidates <- c(
@@ -375,7 +376,7 @@ boxplot(beta_imputed[,1:10],
 ```
 Median imputation is used because methylation beta-values are bounded between 0 and 1 and show a bimodial distribution. The median is more robust than the mean, especially in the presence of biological variability and outliers common in cancer methylation data.
 
-Mean imputation is avoided because it can be influenced by extreme values and may distort CpG-specific methylation patterns.
+Mean imputation is also avoided because it can be influenced by extreme values and may distort CpG-specific methylation patterns.
 
 Normal-model or distribution-based imputation are also not used because beta-values are not normally distributed and do not meet the assumptions required for those methods.
 
@@ -383,6 +384,7 @@ Normal-model or distribution-based imputation are also not used because beta-val
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
+# Developed with assistance from OpenAI ChatGPT; reviewed and adapted by the author.
 # Date: 09.06.2026
 
 sorted_matrix <- apply(beta_imputed, 2, sort)
@@ -616,7 +618,7 @@ if (length(consensus) > 0) {
   cat("No consensus outliers detected across both methods\n")
 }
 ```
-Only one sample is being flagged by both methods: TCGA.34.5929.01A.11D.1818.05.
+No outlier is being detected by both methods.
 ________________________________
 
 # Distribution Analysis
@@ -771,7 +773,8 @@ head(sample_sheet$TCGA.ID)
 
 
 ```{r}
-#Author: Ventsislava Valkova Kaneva
+# Author: Ventsislava Valkova Kaneva
+# AI assistance: Plot formatting and annotation setup were developed with assistance from OpenAI ChatGPT and reviewed by the author.
 
 install.packages("pheatmap")
 
@@ -1331,7 +1334,7 @@ mean_normal <- rowMeans(beta_imputed[, sample_type == "Solid Tissue Normal"])
 
 delta_beta <- mean_tumor - mean_normal
 
-# We combine the results:
+# Combine results:
 
 dm_results <- data.frame(
   CpG = rownames(beta_imputed),
@@ -1371,6 +1374,7 @@ To enable biological interpretation of the most differentially methylated CpGs, 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
 # Date: 21.06.2026
+# AI assistance: Code for parsing the GTF annotation file and extracting gene names was developed with assistance from OpenAI ChatGPT and reviewed by the author.
 
 # Gene extraction
 gtf <- read.table("Data_Analysis_LUSC/gencode.v19.annotation.gtf",
@@ -1399,6 +1403,7 @@ To visualise genome-wide differential methylation, a volcano plot was generated 
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
+# AI assistance: The implementation of CpG-to-gene mapping and volcano plot visualization was developed with assistance from Anthopic Claude and adapted by the author.
 
 # Get top 20 CpGs by largest effect size (absolute delta beta)
 top20_dm <- dm_sig[order(abs(dm_sig$delta_beta), decreasing = TRUE)[1:20], ]
@@ -1525,6 +1530,7 @@ To visualise methylation patterns across samples, a heatmap was generated for th
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
+# AI assistance: The implementation of the custom heatmap visualization was developed with assistance from Anthropic Claude and adapted, reviewed, and validated by the author.
 # Date: 21.06.2026
 
 sample_type <- ifelse(grepl("-01A-", colnames(beta_scaled)), "Tumour", "Normal")    # Check how many tumour and how many normal
@@ -1823,6 +1829,7 @@ To compare the genomic distribution of the strongest methylation changes with th
 
 ```{r}
 # Author: Ventsislava Valkova Kaneva
+# AI assistance: Code implementation was developed with assistance from OpenAI ChatGPT and validated by the author.
 
 # Building the tables 
 top20_tab <- table(ano[top20_names, "CGI.Relation"])
@@ -2032,6 +2039,7 @@ significant CpGs are hypomethylated in tumour samples, while 3 are hypermethylat
 This suggests loss of methylation at TRIM15 in tumour tissue, which may reflect 
 disruption of gene regulation rather than silencing.
 
+_____________________________________
 
 # Author: Narine Rani Salem
 # Date: 23.06.2026
@@ -3467,6 +3475,16 @@ Heatmap of the top subgroup-associated CpGs identified by Welch t-tests. Tumour 
 
 In the heatmap and boxplot, subgroup 1 shows a relatively consistent pattern: many subgroup-associated CpGs are highly methylated across almost all subgroup 1 samples. Subgroup 2, in contrast, is generally lower methylated, but not uniformly so. Some subgroup 2 samples show stronger methylation at certain CpGs, while others show much lower methylation. This creates a more mixed color pattern in the heatmap and a wider spread in the boxplot.
 A likely explanation is that subgroup 2 is the larger and more diverse tumour group. It contains 24 samples, compared with only 6 samples in subgroup 1. With more samples, there is more opportunity to capture biological variability, including differences in tumour purity, smoking-related epigenetic changes, molecular subtype, clinical background, or additional tumour-specific methylation programs.
+
+
+____________________________________________
+____________________________________________
+
+AI Acknowledgement:
+
+This script was developed with assistance from OpenAI ChatGPT and Anthropic Claude for selected programming tasks, including debugging, visualization, and implementation of specific analysis steps. AI-generated suggestions were critically evaluated, modified where necessary, and validated against the project data and relevant literature. We, the authors, were responsible for all methodological decisions, statistical analyses, biological interpretation, and the final version of the code.
+
+
 
 
 
