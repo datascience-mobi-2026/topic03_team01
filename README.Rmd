@@ -2289,15 +2289,27 @@ cat("R-squared:", round(r2_values[1], 4), "\n")
 
 library(logistf)
 
-firth_single <- logistf(
+# Prepare dataframe for the best CpG
+logistic_df <- data.frame(
+  tumour_binary = y_binary,
+  beta_value = as.numeric(beta_logistic[best_cpg, ]),
+  Tissue = factor(tissue_label, levels = c("Normal", "Tumour"))
+)
+
+# Remove missing values
+logistic_df <- logistic_df[complete.cases(logistic_df), ]
+
+# Firth logistic regression
+firth_single <- logistf::logistf(
   tumour_binary ~ beta_value,
-  data   = logistic_df,
-  firth  = TRUE,  # Firth's penalization — handles separation
-  pl     = TRUE   # Profile likelihood CIs
+  data = logistic_df,
+  firth = TRUE,
+  pl = TRUE
 )
 
 cat("\n=== FIRTH LOGISTIC REGRESSION: Single CpG (", best_cpg, ") ===\n")
 summary(firth_single)
+
 
 # Predictions from Firth model
 logistic_df$predicted_probability_firth <- predict(
